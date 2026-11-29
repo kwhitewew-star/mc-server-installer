@@ -19,3 +19,9 @@ def test_shaders_need_nothing_newer_than_glsl_130():
             assert src.lstrip().startswith("#version 330 core"), name   # the line _compile swaps
             for newer in ("layout(", "floatBitsTo", "intBitsTo", "uintBitsTo"):
                 assert newer not in src, f"{name} uses {newer}, which GLSL 1.30 does not have"
+
+
+def test_quality_steps_down_to_low_then_gives_up():
+    from mcsi.gfx import scene
+    assert scene.ORDER == ("high", "normal", "low") and all(q in scene.QUALITY for q in scene.ORDER)
+    assert scene.QUALITY["low"]["scale"] < scene.QUALITY["normal"]["scale"] < scene.QUALITY["high"]["scale"]

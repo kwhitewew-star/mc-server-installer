@@ -11,7 +11,10 @@ Polish for the dashboard.
 - **3D on PCs without a graphics driver.** Virtual machines, remote desktop and PCs without a proper driver
   use Qt's built-in software OpenGL, which only understands an older shader language (GLSL 1.30), so the app
   always fell back to 2D there. The shaders now switch to that language when needed, and the 3D background
-  and cubes work (slower, so "Normal" 3D quality is a good idea).
+  and cubes work there.
+- **3D never freezes the window.** Without a graphics card the 3D view starts at a new "Low" quality and
+  20 frames per second. If frames still take too long, quality steps down by itself (High → Normal → Low),
+  and as a last resort the app switches to the 2D background, so clicks and typing always respond.
 - 3D errors now record which OpenGL driver and version were in use (in `gl_error.log`), to tell a driver
   problem from a bug.
 - Inside: the dashboard code is split into one file per tab (`mcsi/ui/dashboard/`), and release builds reuse

@@ -633,7 +633,7 @@ class MainWindow(QWidget):
         if not getattr(self, "bar", None):          # called before the title bar exists
             return
         failed = failed or (self.gl is None and bool(self.gl_error) and fx != "off")
-        names = {"high": _("High"), "normal": _("Normal"), "off": _("Off")}
+        names = {"high": _("High"), "normal": _("Normal"), "low": _("Low"), "off": _("Off")}
         self.bar.fx.setText((_("✦ 3D effects: ") + names.get(fx, fx)) if not failed else _("✦ 3D effects: not supported"))
 
     # ---- App settings ----
@@ -691,7 +691,8 @@ class MainWindow(QWidget):
 
     def cycle_fx(self):
         order = ["high", "normal", "off"]
-        nxt = order[(order.index(self.st.fx) + 1) % 3] if self.st.fx in order else "high"
+        cur = "normal" if self.st.fx == "low" else self.st.fx        # "low" is only ever set automatically
+        nxt = order[(order.index(cur) + 1) % 3] if cur in order else "high"
         self.st.fx = nxt
         if nxt == "off":
             if self.gl:
@@ -708,7 +709,7 @@ class MainWindow(QWidget):
             else:
                 self.gl.set_quality(nxt)
                 self.gl.show()
-                self.gl.timer.start(16)
+                self.gl.resume()
                 self.bg.hide()
                 self.bg.timer.stop()
                 Glass.gl_mode = True
@@ -955,7 +956,7 @@ class MainWindow(QWidget):
         if gl_on:
             self.gl.set_dash(to_dash)
             self.gl.show()
-            self.gl.timer.start(16)
+            self.gl.resume()
             self.gl.lower()
             self.bg.lower()
             Glass.gl_mode = True

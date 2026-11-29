@@ -1198,5 +1198,7 @@
  "Default values filled in (port, world and RCON are kept). Press “Save settings” to apply them.": "已填入默认值 (端口、世界和 RCON 保持不变)。点击“保存设置”后生效。",
  "“{0}” does not fit here": "“{0}”不能出现在这里",
  "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "填入默认值 (端口、世界和 RCON 保持不变)。保存之前不会有任何改变。",
- "Nobody on this list yet.": "此列表中还没有人。"
+ "Nobody on this list yet.": "此列表中还没有人。",
+ "Low": "低",
+ "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "此电脑上 3D 太慢 (每帧 {0:.1f} 秒)，因此改用 2D 背景。"
 }

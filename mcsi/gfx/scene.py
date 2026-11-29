@@ -83,7 +83,12 @@ def use_qt_opengl_dll() -> str:
 QUALITY = {
     "high": {"scale": 0.75, "steps": 140, "particles": 1400, "blur": 0.9},
     "normal": {"scale": 0.5, "steps": 96, "particles": 800, "blur": 0.4},
+    "low": {"scale": 0.3, "steps": 56, "particles": 300, "blur": 0.2},       # set automatically, never by hand
 }
+ORDER = ("high", "normal", "low")
+SOFTWARE = ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "basic render")
+SLOW_FRAME = 0.35          # seconds: a frame this slow freezes the window, so quality has to drop
+SLOW_FRAMES = 3            # ... this many in a row
 
 # object shape per step: 0 sphere, 1 block, 2 torus, 3 gem, 4 twisted pillar
 STEP_SHAPE = {"welcome": 0, "server": 1, "version": 2, "resource": 3, "props": 1, "rules": 4,
@@ -177,6 +182,19 @@ class GLBackground(QOpenGLWidget):
         self._frames = 0
         self._fps_t = self.t0
         self._slow = 0
+        self._painted = 0          # frames drawn since the last quality change
+        self._crawl = 0            # frames in a row that took longer than SLOW_FRAME
+        self._prev_end = 0.0
+        self.software = False
+
+    def resume(self):
+        """Start drawing again (after "Off" or a hidden window): at a pace the PC can keep up with."""
+        self.timer.start(self._interval())
+
+    def _interval(self) -> int:
+        """Milliseconds between frames. Software OpenGL draws on the CPU, so it gets 20 fps at most and the
+        window always has time left for clicks and typing."""
+        return 50 if self.software else 16
 
     def _frame(self):
         w = self.window()
@@ -241,6 +259,8 @@ class GLBackground(QOpenGLWidget):
         if q in QUALITY:
             self.quality = q
             self.fbo_size = (0, 0)
+            self._painted = 0
+            self._crawl = 0
 
     # ---------------------------------------------------------------- GL
     def _fail(self, where: str) -> None:
@@ -301,6 +321,12 @@ class GLBackground(QOpenGLWidget):
                     uname = gl_text(GL.glGetActiveUniform(prog, i)[0]).split("[")[0]
                     self.loc[(name, uname)] = GL.glGetUniformLocation(prog, uname)
             self.renderer = gl_text(GL.glGetString(GL.GL_RENDERER))
+            self.software = (any(k in self.renderer.lower() for k in SOFTWARE)
+                             or (getattr(self, "gl_dll", "") or "").lower().endswith("opengl32sw.dll"))
+            if self.software and ORDER.index(self.quality) < ORDER.index("low"):
+                self.set_quality("low")                 # no graphics card: start small
+                QTimer.singleShot(0, lambda: self.lowered.emit("low"))
+            self.timer.setInterval(self._interval())
             self.ok = True
         except Exception:
             self._fail("initializeGL")
@@ -379,10 +405,49 @@ class GLBackground(QOpenGLWidget):
     def paintGL(self):  # noqa: N802
         if not self.ok or self.dead:
             return
+        start = time.perf_counter()
         try:
             self._paint()
+            if self.software or self._painted < 4:
+                self.GL.glFinish()              # count the real drawing time, not just handing it to the driver
         except Exception:
             self._fail("paintGL")
+            return
+        self._guard(time.perf_counter() - start)
+
+    def _guard(self, cost: float) -> None:
+        """Never let the 3D view freeze the window.
+
+        A frame slower than SLOW_FRAME a few times in a row lowers the quality (high -> normal -> low);
+        still that slow at "low", the app switches to the 2D background (the same path as a failed start).
+        """
+        self._painted += 1
+        if self._painted <= 2:                  # the first frames also compile and set up: not representative
+            return
+        self._crawl = self._crawl + 1 if cost > SLOW_FRAME else 0
+        if self._crawl < SLOW_FRAMES:
+            # leave the window at least as much time as a frame takes
+            want = max(self._interval(), int(cost * 1000))
+            if abs(self.timer.interval() - want) > 8:
+                self.timer.setInterval(want)
+            return
+        self._crawl = 0
+        i = ORDER.index(self.quality) if self.quality in ORDER else 0
+        if i + 1 < len(ORDER):
+            q = ORDER[i + 1]
+            self.set_quality(q)
+            QTimer.singleShot(0, lambda: self.lowered.emit(q))
+            return
+        self.dead = True
+        self.timer.stop()
+        msg = _("3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.").format(cost)
+        try:
+            APP_DIR.mkdir(parents=True, exist_ok=True)
+            (APP_DIR / "gl_error.log").write_text(f"{msg}\nrenderer: {getattr(self, 'renderer', '?')}",
+                                                 encoding="utf-8")
+        except OSError:
+            pass
+        QTimer.singleShot(0, lambda: self.failed.emit(msg))
 
     def _paint(self) -> None:
         GL = self.GL
