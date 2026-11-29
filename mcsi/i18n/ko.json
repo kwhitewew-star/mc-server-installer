@@ -1200,5 +1200,6 @@
  "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "기본값을 채워요 (포트, 월드, RCON은 그대로). 저장하기 전에는 아무것도 바뀌지 않아요.",
  "Nobody on this list yet.": "아직 이 목록에 아무도 없어요.",
  "Low": "낮음",
- "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "이 PC에서는 3D가 너무 느려서 (프레임당 {0:.1f}초) 2D 배경을 사용해요."
+ "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "이 PC에서는 3D가 너무 느려서 (프레임당 {0:.1f}초) 2D 배경을 사용해요.",
+ "Only very old software OpenGL is available ({0}): 3D needs a graphics driver.": "아주 오래된 소프트웨어 OpenGL만 있어요 ({0}). 3D를 쓰려면 그래픽 드라이버가 필요해요."
 }

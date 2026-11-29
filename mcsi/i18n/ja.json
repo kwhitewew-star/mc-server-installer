@@ -1200,5 +1200,6 @@
  "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "既定値を入力します (ポート、ワールド、RCON はそのまま)。保存するまで何も変わりません。",
  "Nobody on this list yet.": "このリストにはまだ誰もいません。",
  "Low": "低",
- "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "この PC では 3D が遅すぎるため (1 フレーム {0:.1f} 秒)、2D 背景を使います。"
+ "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "この PC では 3D が遅すぎるため (1 フレーム {0:.1f} 秒)、2D 背景を使います。",
+ "Only very old software OpenGL is available ({0}): 3D needs a graphics driver.": "非常に古いソフトウェア OpenGL しかありません ({0})。3D にはグラフィックドライバーが必要です。"
 }

@@ -8,11 +8,10 @@ Polish for the dashboard.
   window size.
 - The header no longer jumps by a few pixels when a server starts or stops.
 - Player lists and backups sit in a card like the mod list, and an empty list says so.
-- **3D on PCs without a graphics driver.** Virtual machines, remote desktop and PCs without a proper driver
-  use Qt's built-in software OpenGL, which only understands an older shader language (GLSL 1.30), so the app
-  always fell back to 2D there. The shaders now switch to that language when needed, and the 3D background
-  and cubes work there.
-- **3D never freezes the window.** Without a graphics card the 3D view starts at a new "Low" quality and
+- **3D on old graphics drivers.** Drivers that only understand an older shader language (GLSL 1.30) used to
+  fall back to 2D; the shaders now switch to that language when needed. (Qt's own very old software OpenGL,
+  used when there is no graphics driver at all, is far too slow for 3D and goes straight to 2D, as before.)
+- **3D never freezes the window.** With software OpenGL the 3D view starts at a new "Low" quality and
   20 frames per second. If frames still take too long, quality steps down by itself (High → Normal → Low),
   and as a last resort the app switches to the 2D background, so clicks and typing always respond.
 - 3D errors now record which OpenGL driver and version were in use (in `gl_error.log`), to tell a driver

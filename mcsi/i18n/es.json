@@ -1200,5 +1200,6 @@
  "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "Rellena los valores predeterminados (se conservan puerto, mundo y RCON). Nada cambia hasta que guardes.",
  "Nobody on this list yet.": "Todavía no hay nadie en esta lista.",
  "Low": "Baja",
- "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "El 3D va demasiado lento en este PC ({0:.1f} s por fotograma), así que se usa el fondo 2D."
+ "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "El 3D va demasiado lento en este PC ({0:.1f} s por fotograma), así que se usa el fondo 2D.",
+ "Only very old software OpenGL is available ({0}): 3D needs a graphics driver.": "Solo hay un OpenGL por software muy antiguo ({0}): el 3D necesita un controlador gráfico."
 }

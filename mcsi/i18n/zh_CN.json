@@ -1200,5 +1200,6 @@
  "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "填入默认值 (端口、世界和 RCON 保持不变)。保存之前不会有任何改变。",
  "Nobody on this list yet.": "此列表中还没有人。",
  "Low": "低",
- "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "此电脑上 3D 太慢 (每帧 {0:.1f} 秒)，因此改用 2D 背景。"
+ "3D is too slow on this PC ({0:.1f} s per frame), so the 2D background is used.": "此电脑上 3D 太慢 (每帧 {0:.1f} 秒)，因此改用 2D 背景。",
+ "Only very old software OpenGL is available ({0}): 3D needs a graphics driver.": "只有非常旧的软件 OpenGL ({0})。3D 需要显卡驱动。"
 }

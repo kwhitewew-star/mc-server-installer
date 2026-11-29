@@ -306,6 +306,12 @@ class GLBackground(QOpenGLWidget):
             # Old software OpenGL (Qt's own opengl32sw.dll: VMs, remote desktop, PCs without a graphics
             # driver) offers GLSL 1.30 at most. The shaders use nothing newer, so they run there too.
             self.glsl_old = glsl_version(gl_text(GL.glGetString(GL.GL_SHADING_LANGUAGE_VERSION))) < (3, 30)
+            renderer = gl_text(GL.glGetString(GL.GL_RENDERER)).lower()
+            if self.glsl_old and any(k in renderer for k in SOFTWARE):
+                # Qt's own ancient software OpenGL: one frame takes many seconds even at the lowest
+                # quality, long enough to freeze the window before the speed check can react. 2D instead.
+                raise RuntimeError(_("Only very old software OpenGL is available ({0}): 3D needs a graphics "
+                                     "driver.").format(renderer))
             self.vao = GL.glGenVertexArrays(1)
             GL.glBindVertexArray(self.vao)
             self.p_scene = self._compile(FULLSCREEN_VS, SCENE_FS)
