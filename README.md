@@ -27,6 +27,10 @@ router's port and starts the server once to check that it works.
   whitelist and ban lists), quick actions (time, weather, difficulty, game rules, effects, items,
   announcements), server.properties and RAM, backups with restore, mods/plugins on/off, daily restart and
   automatic backups. Servers started outside the app are followed through their log and RCON.
+- **Performance**: TPS, CPU, memory and players over the last hour, with a lag warning. **Discord**
+  notifications (start, stop, crash, lag, joins, backups), **scheduled** announcements and commands, a
+  **player details** window (position, health, inventory, ender chest) and **mod / plugin updates** from
+  Modrinth, including a check before moving the server to another Minecraft version.
 - **Command completion**: the dashboard console completes from the real command tree of the server's version (commands, players, selectors, item / block / entity ids, block states, item components, NBT). Per-version data is fetched once from [misode/mcmeta](https://github.com/misode/mcmeta).
 - **Modpacks** from **Modrinth** and **CurseForge**: search them in the app (icons, tags, downloads, last
   update, sorting) or open a `.mrpack` / CurseForge `.zip` / server pack. Version, loader and mods come from
@@ -123,6 +127,10 @@ mcsi/
     update.py      new-version check
     servers.py     dashboard: server list, server.properties, backups, mods, RAM, player lists
     runner.py      dashboard: runs a start script, reads its console, follows a server started elsewhere
+    perf.py        dashboard: TPS commands per server type, reading their answers, lag watch
+    snbt.py        dashboard: reads /data get answers (player details)
+    modupdate.py   dashboard: mod / plugin updates and version readiness, by SHA-1 on Modrinth
+    discord.py     dashboard: Discord webhook notifications
     rcon.py        RCON client
     modpack.py, modscan.py, cfkey.py   modpacks, client-only mod check, CurseForge key
     net.py, versions.py

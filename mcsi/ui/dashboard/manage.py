@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, Q
                              QMessageBox, QStackedWidget, QTimeEdit, QVBoxLayout, QWidget)
 
 from ...i18n import _
-from ...core import schema, servers as S
+from ...core import discord, schema, servers as S
 from ..state import open_path, run_async
 from ..widgets import ACCENT, ElideLabel, Glass, NoWheelCombo, NoWheelSpin, Toggle, label
 
@@ -284,11 +284,10 @@ class AddonsTab(Tab):
         super().__init__(dash)
         bar = QHBoxLayout()
         self.count = label("", "small")
-        bar.addWidget(self.count, 1)
         self.search = QLineEdit()
         self.search.setPlaceholderText(_("Search"))
         self.search.textChanged.connect(lambda _t: self.show_server())
-        bar.addWidget(self.search)
+        bar.addWidget(self.search, 1)
         add = small_btn(_("Add file…"))
         add.clicked.connect(self._add)
         bar.addWidget(add)
@@ -296,6 +295,37 @@ class AddonsTab(Tab):
         op.clicked.connect(self._open)
         bar.addWidget(op)
         self.root.addLayout(bar)
+        up = QHBoxLayout()
+        up.setSpacing(6)
+        self.check_btn = small_btn(_("Check for updates"))
+        self.check_btn.setToolTip(_("Looks up every jar on Modrinth for this server's Minecraft version and loader"))
+        self.check_btn.clicked.connect(self._check)
+        up.addWidget(self.check_btn)
+        self.update_btn = small_btn(_("Update all"), "primary")
+        self.update_btn.clicked.connect(self._update_all)
+        self.update_btn.hide()
+        up.addWidget(self.update_btn)
+        up.addStretch(1)
+        self.root.addLayout(up)
+        up = QHBoxLayout()                      # its own row: long button texts in some languages
+        up.setSpacing(6)
+        up.addWidget(self.count, 1)
+        self.compat_ver = QLineEdit()
+        self.compat_ver.setPlaceholderText(_("e.g. 1.21.4"))
+        self.compat_ver.setFixedWidth(96)
+        self.compat_ver.returnPressed.connect(self._compat)
+        up.addWidget(self.compat_ver)
+        self.compat_btn = small_btn(_("Ready for it?"))
+        self.compat_btn.setToolTip(_("Before moving the server to another Minecraft version: which mods and "
+                                     "plugins already have a version for it"))
+        self.compat_btn.clicked.connect(self._compat)
+        up.addWidget(self.compat_btn)
+        self.root.addLayout(up)
+        self.up_msg = label("", "small", True)
+        self.up_msg.hide()
+        self.root.addWidget(self.up_msg)
+        self.found: dict = {}            # jar file name -> (text, colour) from the last check
+        self.updates: list = []
         inner = QWidget()
         self.lay = QVBoxLayout(inner)
         self.lay.setContentsMargins(0, 0, 8, 0)
@@ -326,7 +356,16 @@ class AddonsTab(Tab):
                 self.count.setText(str(e))
         self.show_server()
 
+    def server_changed(self):
+        self.found, self.updates = {}, []
+        self.update_btn.hide()
+        self._say("")
+
     def show_server(self):
+        c = self.ctl
+        if c is not None and getattr(self, "_for", None) is not c:
+            self._for = c
+            self.server_changed()
         while self.lay.count() > 1:
             w = self.lay.takeAt(0).widget()
             if w:
@@ -352,10 +391,131 @@ class AddonsTab(Tab):
             fl = ElideLabel(f"{a.file}  ·  {_('mod') if a.kind == 'mod' else _('plugin')}", "small")
             v.addWidget(fl)
             h.addLayout(v, 1)
+            if a.file in self.found:
+                text, col = self.found[a.file]
+                badge = label(text, "small")
+                badge.setStyleSheet(f"color:{col}; background: rgba(255,255,255,0.06); border-radius: 8px;"
+                                    " padding: 3px 8px;")
+                h.addWidget(badge)
             t = Toggle(a.enabled)
             t.clicked.connect(lambda _c=False, ad=a, tt=t: self._toggle(ad, tt.isChecked()))
             h.addWidget(t)
             self.lay.insertWidget(self.lay.count() - 1, row)
+
+    # ---- updates (Modrinth, by each jar's SHA-1)
+    def _busy(self, on: bool, text: str = ""):
+        for b in (self.check_btn, self.compat_btn, self.update_btn):
+            b.setEnabled(not on)
+        if text:
+            self._say(text)
+
+    def _say(self, text: str, color: str = ""):
+        self.up_msg.setText(text)
+        self.up_msg.setStyleSheet(f"color:{color};" if color else "")
+        self.up_msg.setVisible(bool(text))
+
+    def _lookup_failed(self, msg: str):
+        self._busy(False)
+        self._say(_("Could not check: {0}").format(msg), "#fb7185")
+
+    def _check(self):
+        c = self.ctl
+        if not c:
+            return
+        from ...core import modupdate
+        self._busy(True, _("Checking on Modrinth…"))
+
+        run_async(lambda sig: self._lookup(modupdate.check, c.server), self._checked, self._lookup_failed)
+
+    @staticmethod
+    def _lookup(fn, *args):
+        from ...core import modupdate
+        try:
+            return fn(*args)
+        except modupdate.NoVersion:
+            raise RuntimeError(_("The server's Minecraft version is not known yet: start it once, then check "
+                                 "again.")) from None
+
+    def _checked(self, items):
+        self._busy(False)
+        self.found = {}
+        self.updates = [i for i in items if i.has_update]
+        unknown = 0
+        for i in items:
+            if i.has_update:
+                self.found[i.addon.file] = (_("New: {0}").format(i.new_version), ACCENT)
+            elif not i.known:
+                unknown += 1
+                self.found[i.addon.file] = (_("Not on Modrinth"), "#94a3b8")
+            elif i.target is None:
+                self.found[i.addon.file] = (_("No build for this version"), "#fbbf24")
+            else:
+                self.found[i.addon.file] = (_("Up to date"), "#34d399")
+        n = len(self.updates)
+        self.update_btn.setText(_("Update all ({0})").format(n))
+        self.update_btn.setVisible(bool(n))
+        text = _("{0} update(s) available.").format(n) if n else _("Everything is up to date.")
+        if unknown:
+            text += " " + _("{0} jar(s) are not on Modrinth and can't be checked here.").format(unknown)
+        self._say(text)
+        self.show_server()
+
+    def _update_all(self):
+        c = self.ctl
+        if not c or not self.updates:
+            return
+        if c.runner.alive or c.runner.state == "attached":
+            self._say(_("Stop the server first: jars can't be replaced while it runs."), "#fbbf24")
+            return
+        from ...core import modupdate
+        items = list(self.updates)
+        self._busy(True, _("Updating {0} jar(s)…").format(len(items)))
+
+        def work(sig):
+            return modupdate.apply(c.server, items)
+
+        def done(res):
+            ok, bad = res
+            self._busy(False)
+            self.updates, self.found = [], {}
+            self.update_btn.hide()
+            text = _("Updated {0}. The old jars are in {1}.").format(len(ok), modupdate.OLD_DIR)
+            if bad:
+                text += "\n" + _("Failed: {0}").format("; ".join(bad))
+            self._say(text, "#fbbf24" if bad else ACCENT)
+            self.show_server()
+
+        run_async(work, done, self._lookup_failed)
+
+    def _compat(self):
+        c = self.ctl
+        ver = self.compat_ver.text().strip()
+        if not c or not ver:
+            self.compat_ver.setFocus()
+            return
+        from ...core import modupdate
+        self._busy(True, _("Checking which jars have a version for {0}…").format(ver))
+
+        def done(items):
+            self._busy(False)
+            self.found = {}
+            ready = missing = unknown = 0
+            for i in items:
+                if not i.known:
+                    unknown += 1
+                    self.found[i.addon.file] = (_("Not on Modrinth"), "#94a3b8")
+                elif i.target:
+                    ready += 1
+                    self.found[i.addon.file] = (_("✓ {0}: {1}").format(ver, i.new_version), "#34d399")
+                else:
+                    missing += 1
+                    self.found[i.addon.file] = (_("✗ none for {0}").format(ver), "#fb7185")
+            self.update_btn.hide()
+            self._say(_("For {0}: {1} ready, {2} not yet, {3} unknown.").format(ver, ready, missing, unknown),
+                      "#fb7185" if missing else "#34d399")
+            self.show_server()
+
+        run_async(lambda sig: self._lookup(modupdate.compat, c.server, ver), done, self._lookup_failed)
 
     def _toggle(self, addon, on):
         c = self.ctl
@@ -368,8 +528,23 @@ class AddonsTab(Tab):
 
 
 class AutoTab(Tab):
+    """Restarts, automatic backups, scheduled tasks and Discord notifications."""
+
     def __init__(self, dash):
         super().__init__(dash)
+        self._loading = False
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 8, 0)
+        v.setSpacing(10)
+        v.addWidget(self._build_basic())
+        v.addWidget(self._build_schedule())
+        v.addWidget(self._build_discord())
+        v.addStretch(1)
+        self.root.addWidget(scroll(page), 1)
+
+    # ---- restarts and backups
+    def _build_basic(self):
         g, gv = section(_("Automation"))
         gv.addWidget(label(_("These run while the app is open."), "small", True))
         grid = QGridLayout()
@@ -408,10 +583,199 @@ class AutoTab(Tab):
         grid.addWidget(self.keep, 3, 1, Qt.AlignmentFlag.AlignLeft)
         grid.setColumnStretch(1, 1)
         gv.addLayout(grid)
-        self.root.addWidget(g)
-        self.root.addStretch(1)
-        self._loading = False
+        return g
 
+    # ---- scheduled tasks
+    def _build_schedule(self):
+        g, gv = section(_("Scheduled tasks"))
+        gv.addWidget(label(_("Announcements or commands at a time of day, or every few minutes while the server "
+                             "runs. Untick a task to pause it."), "small", True))
+        self.tasks = card_list()
+        self.tasks.setMinimumHeight(110)
+        self.tasks.itemChanged.connect(self._task_toggled)
+        gv.addWidget(self.tasks)
+        add = QHBoxLayout()
+        add.setSpacing(6)
+        self.t_kind = NoWheelCombo()
+        self.t_kind.addItem(_("Every day at"), "daily")
+        self.t_kind.addItem(_("Every"), "every")
+        self.t_kind.currentIndexChanged.connect(lambda _i: self._task_kind())
+        add.addWidget(self.t_kind)
+        self.t_time = QTimeEdit()
+        self.t_time.setDisplayFormat("HH:mm")
+        self.t_time.setTime(QTime(21, 0))
+        add.addWidget(self.t_time)
+        self.t_min = spin(1, 1440, 30, 80)
+        self.t_min.setSuffix(_(" min"))
+        add.addWidget(self.t_min)
+        self.t_action = NoWheelCombo()
+        self.t_action.addItem(_("Announce"), "say")
+        self.t_action.addItem(_("Command"), "cmd")
+        add.addWidget(self.t_action)
+        self.t_text = QLineEdit()
+        self.t_text.setPlaceholderText(_("Message or command (e.g. save-all)"))
+        self.t_text.returnPressed.connect(self._add_task)
+        add.addWidget(self.t_text, 1)
+        b = small_btn(_("Add"), "primary")
+        b.clicked.connect(self._add_task)
+        add.addWidget(b)
+        gv.addLayout(add)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.t_run = small_btn(_("Run selected now"))
+        self.t_run.clicked.connect(self._run_task)
+        row.addWidget(self.t_run)
+        rm = small_btn(_("Remove selected"), "danger")
+        rm.clicked.connect(self._remove_task)
+        row.addWidget(rm)
+        gv.addLayout(row)
+        self._task_kind()
+        return g
+
+    @staticmethod
+    def task_text(t: dict) -> str:
+        when = (_("Every {0} min").format(t.get("every")) if int(t.get("every") or 0)
+                else _("Every day at {0}").format(t.get("when", "")))
+        what = _("Command") if t.get("action") == "cmd" else _("Announce")
+        return f"{when}   ·   {what}   ·   {t.get('text', '')}"
+
+    def _task_kind(self):
+        daily = self.t_kind.currentData() == "daily"
+        self.t_time.setVisible(daily)
+        self.t_min.setVisible(not daily)
+
+    def _tasks(self) -> list:
+        c = self.ctl
+        return [dict(t) for t in (c.server.setting("schedule") or [])] if c else []
+
+    def _save_tasks(self, tasks: list):
+        self._set("schedule", tasks)
+        self._fill_tasks()
+
+    def _fill_tasks(self):
+        self.tasks.blockSignals(True)
+        self.tasks.clear()
+        for i, t in enumerate(self._tasks()):
+            it = QListWidgetItem(self.task_text(t))
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Checked if t.get("on", True) else Qt.CheckState.Unchecked)
+            it.setData(Qt.ItemDataRole.UserRole, i)
+            self.tasks.addItem(it)
+        if not self.tasks.count():
+            empty = QListWidgetItem(_("No scheduled tasks yet."))
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.tasks.addItem(empty)
+        self.tasks.blockSignals(False)
+
+    def _add_task(self):
+        text = self.t_text.text().strip()
+        if not text or not self.ctl:
+            return
+        t = {"action": self.t_action.currentData(), "text": text, "on": True}
+        if self.t_kind.currentData() == "daily":
+            t.update(when=self.t_time.time().toString("HH:mm"), every=0)
+        else:
+            t.update(every=int(self.t_min.value()), when="")
+        self._save_tasks(self._tasks() + [t])
+        self.t_text.clear()
+
+    def _selected_task(self):
+        it = self.tasks.currentItem()
+        i = it.data(Qt.ItemDataRole.UserRole) if it else None
+        return i if isinstance(i, int) else None
+
+    def _remove_task(self):
+        i = self._selected_task()
+        if i is None:
+            return
+        tasks = self._tasks()
+        if 0 <= i < len(tasks):
+            del tasks[i]
+            self._save_tasks(tasks)
+
+    def _run_task(self):
+        i = self._selected_task()
+        tasks = self._tasks()
+        if i is not None and 0 <= i < len(tasks) and self.ctl:
+            self.ctl.run_task(tasks[i])
+
+    def _task_toggled(self, it):
+        i = it.data(Qt.ItemDataRole.UserRole)
+        tasks = self._tasks()
+        if isinstance(i, int) and 0 <= i < len(tasks):
+            tasks[i]["on"] = it.checkState() == Qt.CheckState.Checked
+            self._set("schedule", tasks)
+
+    # ---- Discord
+    def _build_discord(self):
+        g, gv = section(_("Discord notifications"))
+        gv.addWidget(label(_("Sends a message to a Discord channel when something happens. In Discord: channel "
+                             "settings → Integrations → Webhooks → New webhook → Copy webhook URL."), "small", True))
+        row = QHBoxLayout()
+        self.d_url = QLineEdit()
+        self.d_url.setPlaceholderText("https://discord.com/api/webhooks/…")
+        self.d_url.editingFinished.connect(self._save_url)
+        row.addWidget(self.d_url, 1)
+        self.d_test = small_btn(_("Send a test"))
+        self.d_test.clicked.connect(self._test)
+        row.addWidget(self.d_test)
+        gv.addLayout(row)
+        self.d_msg = label("", "small", True)
+        gv.addWidget(self.d_msg)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(6)
+        self.d_events = {}
+        for n, (key, (text, _c)) in enumerate(discord.EVENTS.items()):
+            cell = QHBoxLayout()
+            t = Toggle(False)
+            t.clicked.connect(self._save_events)
+            cell.addWidget(t)
+            cell.addWidget(label(text, "small"))
+            cell.addStretch(1)
+            w = QWidget()
+            w.setLayout(cell)
+            grid.addWidget(w, n // 2, n % 2)
+            self.d_events[key] = t
+        gv.addLayout(grid)
+        return g
+
+    def _save_url(self):
+        url = self.d_url.text().strip()
+        if url and not discord.valid(url):
+            self.d_msg.setText(_("That is not a Discord webhook URL (it starts with "
+                                 "https://discord.com/api/webhooks/)."))
+            self.d_msg.setStyleSheet("color:#fb7185;")
+            return
+        self.d_msg.setText(_("Saved.") if url else "")
+        self.d_msg.setStyleSheet(f"color:{ACCENT};")
+        self._set("discord_url", url)
+
+    def _save_events(self):
+        self._set("discord_events", [k for k, t in self.d_events.items() if t.isChecked()])
+
+    def _test(self):
+        url = self.d_url.text().strip()
+        if not discord.valid(url):
+            self._save_url()
+            return
+        c = self.ctl
+        self.d_test.setEnabled(False)
+        self.d_msg.setText(_("Sending…"))
+        self.d_msg.setStyleSheet("")
+
+        def done(err):
+            QTimer.singleShot(0, lambda: self._tested(err))
+
+        discord.send(url, _("Test message"), _("Notifications from this server will appear here."), "start",
+                     c.server.name if c else "", done)
+
+    def _tested(self, err: str):
+        self.d_test.setEnabled(True)
+        self.d_msg.setText(_("Sent ✓ Check the channel.") if not err else _("Could not send: {0}").format(err))
+        self.d_msg.setStyleSheet(f"color:{ACCENT};" if not err else "color:#fb7185;")
+
+    # ---- shared
     def _set(self, key, val):
         c = self.ctl
         if not c or self._loading:
@@ -435,7 +799,13 @@ class AutoTab(Tab):
             self.daily.setTime(QTime.fromString(d, "HH:mm"))
         self.every.setCurrentIndex(max(0, self.every.findData(int(s.setting("auto_backup_min") or 0))))
         self.keep.setValue(int(s.setting("backup_keep") or 10))
+        self.d_url.setText(str(s.setting("discord_url") or ""))
+        self.d_msg.setText("")
+        events = s.setting("discord_events") or []
+        for k, t in self.d_events.items():
+            t.setChecked(k in events)
         self._loading = False
+        self._fill_tasks()
 
 
 class ManageTab(Tab):

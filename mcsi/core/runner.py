@@ -30,6 +30,83 @@ CHAT_RE = re.compile(r"\]: (?:\[Not Secure\] )?<([A-Za-z0-9_]{2,16})> (.*)$")
 RULE_RE = re.compile(r"Gamerule (\S+) is currently set to: (\S+)")
 COLOR_RE = re.compile(r"§[0-9a-fk-orx]|\x1b\[[0-9;]*m", re.I)
 RESTART_RE = re.compile(r"Restarting in|restarting in|Server stopped\. Restart")
+# `jcmd <pid> GC.heap_info`: G1 / Serial / Parallel print "total 6291456K, used 1234567K" per heap
+# (Parallel: young + old); Java 25 prints "total reserved 6291456K, committed 6291456K, used 1234567K";
+# ZGC prints "used 1234M, capacity 4096M". (Metaspace lines have no "total", so they never count.)
+HEAP_KB = re.compile(r"total\s+(?:reserved\s+)?(\d+)K,(?:\s*committed\s+\d+K,)?\s*used\s+(\d+)K")
+HEAP_Z = re.compile(r"used\s+(\d+)([KMG]),\s+capacity\s+(\d+)([KMG])")
+UNIT = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
+HEAP_EVERY = 10.0                  # seconds between heap readings (jcmd starts a small Java tool each time)
+HEAP_TRIES = 12                    # failed readings in a row (2 minutes) before giving up until the next start
+
+
+def parse_heap(text: str) -> Optional[int]:
+    """Bytes of the Java heap in use, from `jcmd GC.heap_info` output (None if not understood)."""
+    z = HEAP_Z.findall(text)
+    if z:
+        return sum(int(n) * UNIT[u] for n, u, _c, _cu in z)
+    kb = HEAP_KB.findall(text)
+    if kb:
+        return sum(int(used) for _total, used in kb) * 1024
+    return None
+
+
+def jcmd_for(exe: str, name: str = "jcmd"):
+    """A JDK tool (jcmd, jstat) next to a java executable (every JDK has them, a JRE does not)."""
+    from pathlib import Path
+    tool = Path(exe).with_name(name + (".exe" if WINDOWS else ""))
+    return tool if tool.is_file() else None
+
+
+def parse_jstat(text: str) -> Optional[int]:
+    """Bytes of heap in use from `jstat -gc` (Java 8 and later): survivor + eden + old "used" columns, in KB."""
+    lines = [ln.split() for ln in text.splitlines() if ln.strip()]
+    for i in range(len(lines) - 1):
+        head, vals = lines[i], lines[i + 1]
+        if "EU" in head and "OU" in head and len(vals) >= len(head):
+            try:
+                kb = sum(float(vals[head.index(c)]) for c in ("S0U", "S1U", "EU", "OU") if c in head)
+            except ValueError:
+                return None
+            return int(kb * 1024)
+    return None
+
+
+def _jstat_heap(pid: int, exe: str) -> Optional[int]:
+    """Java 8 has no `jcmd GC.heap_info`; jstat (also in every JDK) gives the same number."""
+    tool = jcmd_for(exe, "jstat")
+    if tool is None:
+        return None
+    try:
+        r = subprocess.run([str(tool), "-gc", str(pid)], capture_output=True, timeout=12,
+                           creationflags=NO_WINDOW if WINDOWS else 0)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_jstat(r.stdout.decode("utf-8", "replace")) if r.returncode == 0 else None
+
+
+def heap_used(pid: int, exe: str) -> tuple[Optional[int], str]:
+    """How much of its heap a running JVM really uses: (bytes, "") or (None, why not)."""
+    tool = jcmd_for(exe)
+    if tool is None:
+        return None, "no jcmd next to " + exe
+    try:
+        r = subprocess.run([str(tool), str(pid), "GC.heap_info"], capture_output=True, timeout=12,
+                           creationflags=NO_WINDOW if WINDOWS else 0)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"jcmd: {e}"
+    out = (r.stdout + r.stderr).decode("utf-8", "replace")
+    heap = parse_heap(out) if r.returncode == 0 else None
+    if heap is None:
+        heap = _jstat_heap(pid, exe)
+        if heap is not None:
+            return heap, ""
+    if heap is None:
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip() and not ln.startswith("Picked up")]
+        return None, f"jcmd exit {r.returncode}: " + " | ".join(lines[-3:])[:300]
+    return heap, ""
+
+
 PAUSE_RE = re.compile(r"Press any key|계속하려면 아무 키|続行するには|按任意键|Presione una tecla")
 
 
@@ -93,9 +170,17 @@ class Runner:
         self._lock = threading.Lock()
         self._rules: dict[str, str] = {}
         self.quiet_rules_until = 0.0
+        # Called with every console line before it is shown. A hook that returns True takes the line
+        # (an answer to the dashboard's own question: TPS, player data) and it is not shown.
+        self.hooks: list[Callable[[str], bool]] = []
         self._jproc = None
         self._stats: dict = {}
         self._sampling = False
+        self._heap: Optional[int] = None
+        self._heap_at = 0.0
+        self._heap_off = False             # no jcmd, or the JVM never answered: stop trying until next start
+        self._heap_fail = 0
+        self.heap_error = ""               # why the real heap use is not known (shown in a tooltip)
 
     # ---- state ----
     def _set(self, st: str) -> None:
@@ -176,7 +261,14 @@ class Runner:
             self._rules[m.group(1).replace("minecraft:", "")] = m.group(2)     # 1.21.11+ prints the full id
             if time.time() < self.quiet_rules_until:    # answers to the dashboard's own questions: not log lines
                 return
-        self.on_line(clean)
+        taken = False
+        for hook in list(self.hooks):
+            try:
+                taken = hook(clean) or taken
+            except Exception:                           # noqa: BLE001 - a hook must never stop the reader
+                pass
+        if not taken:
+            self.on_line(clean)
 
     def send(self, command: str) -> str:
         """Run a console command. Returns the RCON answer when attached ("" when the answer goes to the log)."""
@@ -403,14 +495,31 @@ class Runner:
                     continue
             try:
                 with j.oneshot():
-                    self._stats = {"cpu": min(100.0, j.cpu_percent(None) / cores), "rss": j.memory_info().rss}
+                    st = {"cpu": min(100.0, j.cpu_percent(None) / cores), "rss": j.memory_info().rss}
+                    exe = j.exe() if not self._heap_off and time.time() - self._heap_at >= HEAP_EVERY else ""
             except (psutil.Error, OSError):
                 self._jproc = None
                 self._stats = {}
+                time.sleep(1.0)
+                continue
+            if exe and time.time() - self.started_at >= 15:      # the JVM answers once it has started up
+                self._heap_at = time.time()
+                heap, why = heap_used(j.pid, exe)
+                if heap is not None:
+                    self._heap, self._heap_fail, self.heap_error = heap, 0, ""
+                else:
+                    self._heap_fail += 1
+                    self.heap_error = why
+                    if jcmd_for(exe) is None or self._heap_fail >= HEAP_TRIES:
+                        self._heap_off = True   # memory falls back to what the whole process holds
+            if self._heap is not None:
+                st["heap"] = self._heap
+            self._stats = st
             time.sleep(1.0)
         self._stats = {}
         self._jproc = None
         self._sampling = False
+        self._heap, self._heap_at, self._heap_off, self._heap_fail = None, 0.0, False, 0
 
     def _start_sampling(self) -> None:
         if psutil is None or self._sampling:
@@ -419,7 +528,8 @@ class Runner:
         threading.Thread(target=self._sample_loop, daemon=True).start()
 
     def stats(self) -> dict:
-        """cpu (% of the whole PC) and rss (bytes) of the server's Java process; {} when unknown."""
+        """cpu (% of the whole PC), rss (bytes, the whole Java process) and heap (bytes of the Java heap really
+        in use, when jcmd can tell) of the server's Java process; {} when unknown."""
         if self.alive:
             self._start_sampling()
         return dict(self._stats)

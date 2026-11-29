@@ -11,5 +11,6 @@ from .console import ConsoleTab  # noqa: F401
 from .players import ATTRIBUTES, ATTR_DEFAULTS, EFFECTS, ITEMS, ListsTab, PlayersTab, attribute_list, effect_list  # noqa: F401
 from .world import QuickTab, RULE_LABELS  # noqa: F401
 from .manage import AddonsTab, AutoTab, BackupTab, KEEP_ON_RESET, ManageTab, SettingsTab  # noqa: F401
+from .speed import Chart, SpeedTab, Tile  # noqa: F401
 from .gauges import CubeGauge, CubeRow, DashBackdrop  # noqa: F401
 from .window import Dashboard, ServerItem  # noqa: F401

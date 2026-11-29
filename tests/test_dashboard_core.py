@@ -313,3 +313,127 @@ def test_stats_are_sampled_in_the_background(tmp_path, monkeypatch):
         sum(i * i for i in range(200000))
     assert r.stats()["cpu"] > 0 and r._jproc is me             # one process object, reused
     r.state = "stopped"
+
+
+# ---------------------------------------------------------------- 1.2.0: speed, questions, Discord, schedule
+def test_speed_parsing_and_lag_watch():
+    from mcsi.core import perf
+    st = {}
+    assert perf.parse("[Server thread/INFO]: TPS from last 1m, 5m, 15m: *20.0, 19.9, 20.0", st)["tps"] == 20.0
+    assert perf.parse("TPS from last 1m, 5m, 15m: 20.06, 20.0, 20.0")["tps"] == 20.0
+    assert perf.parse("Target tick rate: 20.0 per second.", st) is None
+    r = perf.parse("Average time per tick: 80.0ms (Target: 50.0ms)", st)
+    assert r == {"tps": 12.5, "mspt": 80.0}
+    assert perf.parse("Overall: Mean tick time: 2.5 ms. Mean TPS: 20.000")["mspt"] == 2.5
+    assert perf.parse("Overall: 18.5 TPS (54.1 ms/tick)")["tps"] == 18.5
+    assert perf.speed_command("paper") == "tps" and perf.speed_command("neoforge") == "neoforge tps"
+    h = perf.History()
+    events = [h.speed(t, None) for t in (19.9, 12.0, 11.0, 10.0, 10.0, 20.0)]
+    assert events == [None, None, None, "lag", None, "ok"]
+
+
+def test_snbt_reads_data_get_answers():
+    from mcsi.core import snbt
+    d = snbt.from_data_get('Steve has the following entity data: {Health: 14.5f, Pos: [1.5d, 64.0d, -3.0d], '
+                           'Inventory: [{Slot: 0b, id: "minecraft:stone", count: 64}], UUID: [I; 1, -2, 3, 4], '
+                           "Name: 'a \\'b\\''}")
+    assert d["Health"] == 14.5 and d["Pos"] == [1.5, 64.0, -3.0] and d["UUID"] == [1, -2, 3, 4]
+    assert d["Inventory"][0] == {"Slot": 0, "id": "minecraft:stone", "count": 64} and d["Name"] == "a 'b'"
+    assert snbt.from_data_get("Steve has the following entity data: 20.0f") == 20.0
+    assert snbt.from_data_get("No entity was found") is None
+
+
+def test_discord_webhook_urls():
+    from mcsi.core import discord
+    assert discord.valid("https://discord.com/api/webhooks/123/abc_DEF-1")
+    assert discord.valid("https://canary.discord.com/api/webhooks/1/x")
+    assert not discord.valid("https://example.com/api/webhooks/1/x")
+    assert not discord.valid("http://discord.com/api/webhooks/1/x")
+
+
+def test_mod_updates_by_hash(tmp_path, monkeypatch):
+    from mcsi.core import modupdate
+    srv = S.Server("x", "x", str(tmp_path / "start.sh"), kind="fabric", mc="1.21.1")
+    (tmp_path / "mods").mkdir()
+    old = tmp_path / "mods" / "lithium-0.1.jar"
+    old.write_bytes(b"old jar")
+    (tmp_path / "mods" / "unknown.jar").write_bytes(b"not on modrinth")
+    sha = modupdate.sha1_of(old)
+    new_bytes = b"new jar"
+    import hashlib
+    new_sha = hashlib.sha1(new_bytes).hexdigest()
+    calls = []
+
+    def fake_post(url, body, **kw):
+        calls.append((url, body))
+        if url.endswith("/version_files"):
+            return {sha: {"version_number": "0.1", "files": [{"primary": True, "hashes": {"sha1": sha}}]}}
+        assert body["loaders"] == ["fabric"] and body["game_versions"] == ["1.21.1"]
+        return {sha: {"version_number": "0.2", "files": [{"primary": True, "filename": "lithium-0.2.jar",
+                                                          "url": "https://x/lithium-0.2.jar",
+                                                          "hashes": {"sha1": new_sha}}]}}
+
+    def fake_download(url, dest, sha1="", **kw):
+        dest.write_bytes(new_bytes)
+
+    monkeypatch.setattr(modupdate, "post_json", fake_post)
+    monkeypatch.setattr(modupdate, "download", fake_download)
+    items = modupdate.check(srv)
+    by = {i.addon.file: i for i in items}
+    assert by["lithium-0.1.jar"].has_update and by["lithium-0.1.jar"].new_version == "0.2"
+    assert not by["unknown.jar"].known and not by["unknown.jar"].has_update
+    done, failed = modupdate.apply(srv, items)
+    assert done == [by["lithium-0.1.jar"].name] and not failed
+    assert (tmp_path / "mods" / "lithium-0.2.jar").read_bytes() == new_bytes
+    assert not old.exists() and list((tmp_path / modupdate.OLD_DIR).glob("*/lithium-0.1.jar"))
+    srv.mc = ""
+    with pytest.raises(modupdate.NoVersion):
+        modupdate.check(srv)
+
+
+def test_speed_command_follows_type_and_version():
+    from mcsi.core import perf
+    assert perf.speed_command("", None, "1.20.4") == "tick query"
+    assert perf.speed_command("", None, "1.16.5") == ""
+    assert perf.speed_command("neoforge", None, "1.20.1") == "forge tps"
+    assert perf.UNKNOWN.search("Unknown or incomplete command, see below for error")
+
+
+def test_heap_from_jcmd_output():
+    g1 = (" garbage-first heap   total 6291456K, used 2097152K [0x0000000680000000, 0x0000000800000000)\n"
+          "  region size 4096K, 300 young (1228800K), 20 survivors (81920K)\n"
+          " Metaspace       used 123456K, committed 125000K, reserved 1179648K")
+    assert R.parse_heap(g1) == 2 * 1024 ** 3                        # Metaspace is not heap
+    parallel = (" PSYoungGen      total 611840K, used 1024K [0x..)\n  eden space 524800K, 19% used\n"
+                " ParOldGen       total 1398272K, used 2048K [0x..)")
+    assert R.parse_heap(parallel) == 3072 * 1024
+    assert R.parse_heap(" ZHeap           used 1106M, capacity 4096M, max capacity 4096M") == 1106 * 1024 ** 2
+    assert R.parse_heap("nothing") is None
+
+
+def test_samples_keep_each_value_in_its_place():
+    from mcsi.core import perf
+    s = perf.Sample(t=1.0, cpu=2.0, mem=3.0, heap=4.0, players=5, tps=19.5, mspt=6.0)
+    assert (s.players, s.tps, s.heap) == (5, 19.5, 4.0)
+
+
+def test_heap_reading_reports_why_it_failed(tmp_path):
+    fake_java = tmp_path / ("java.exe" if R.WINDOWS else "java")
+    fake_java.write_text("")
+    heap, why = R.heap_used(1, str(fake_java))
+    assert heap is None and "jcmd" in why
+
+
+def test_heap_from_java_25_jcmd_output():
+    out = ("23768:\n garbage-first heap   total reserved 6291456K, committed 6291456K, used 1342528K "
+           "[0x0000000680000000, 0x0000000800000000)\n region size 8192K, 137 young (1122304K), 1 survivors (8192K)\n"
+           " Metaspace       used 123456K, committed 125000K, reserved 1179648K")
+    assert R.parse_heap(out) == 1342528 * 1024
+
+
+def test_heap_from_jstat_for_java_8():
+    j8 = (" S0C    S1C    S0U    S1U      EC       EU        OC         OU       MC     MU    CCSC   CCSU   YGC "
+          "    YGCT    FGC    FGCT     GCT\n512.0  512.0   0.0   256.0  32768.0  16384.0   87552.0    65536.0  "
+          "4864.0 4500.1 512.0  400.0       5    0.020   0      0.000    0.020")
+    assert R.parse_jstat(j8) == int((256 + 16384 + 65536) * 1024)
+    assert R.parse_jstat("garbage") is None

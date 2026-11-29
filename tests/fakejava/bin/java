@@ -63,6 +63,22 @@ for line in sys.stdin:
         print(f"[Server thread/INFO]: [Server] {c[4:]}")
     elif c in ("save-off", "save-on"):
         print(f"[Server thread/INFO]: {'Automatic saving is now disabled' if c == 'save-off' else 'Automatic saving is now enabled'}")
+    elif c == "tps":
+        tps = os.environ.get("FAKE_TPS", "20.0")
+        print(f"[Server thread/INFO]: TPS from last 1m, 5m, 15m: {tps}, {tps}, 20.0")
+    elif c == "tick query":
+        print("[Server thread/INFO]: The game is running normally")
+        print("[Server thread/INFO]: Target tick rate: 20.0 per second.")
+        print("[Server thread/INFO]: Average time per tick: 4.2ms (Target: 50.0ms)")
+    elif c.startswith("data get entity "):
+        who = c.split()[3]
+        print(f"[Server thread/INFO]: {who} has the following entity data: {{Health: 14.5f, foodLevel: 17, "
+              "XpLevel: 12, XpP: 0.25f, playerGameType: 0, Dimension: \"minecraft:overworld\", "
+              "Pos: [12.5d, 64.0d, -30.25d], SelectedItemSlot: 0, Inventory: [{Slot: 0b, id: \"minecraft:diamond_sword\", "
+              "count: 1}, {Slot: 1b, id: \"minecraft:cooked_beef\", count: 32}, {Slot: 9b, id: \"minecraft:stone\", "
+              "count: 64}, {Slot: 100b, id: \"minecraft:iron_boots\", count: 1}, {Slot: -106b, id: \"minecraft:shield\", "
+              "count: 1}], EnderItems: [{Slot: 0b, id: \"minecraft:ender_pearl\", count: 16}], "
+              "active_effects: [{id: \"minecraft:speed\", amplifier: 1b, duration: 600}]}}")
     elif c == "join":
         print("[Server thread/INFO]: Steve joined the game")
     elif c == "chat":

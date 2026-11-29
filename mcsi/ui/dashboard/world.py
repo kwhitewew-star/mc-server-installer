@@ -156,7 +156,8 @@ class QuickTab(Tab):
                          int(sp.default) if sp and not isinstance(sp.default, bool) else 0, 100)
                 w.editingFinished.connect(lambda rr=r, ww=w: self._set_rule(rr, ww.value()))
             cell.addWidget(w)
-            box = QWidget()
+            box = QWidget(self)
+            box.hide()
             box.setLayout(cell)
             r.update(w=w, box=box, hay=f"{title} {r['name']} {sp.desc if sp else ''}".lower())
             self.live.append(w)
@@ -169,10 +170,10 @@ class QuickTab(Tab):
         for r in self.rules:
             self.grid.removeWidget(r["box"])
             show = not q or q in r["hay"]
-            r["box"].setVisible(show)
-            if show:
-                self.grid.addWidget(r["box"], n // 2, n % 2)
+            if show:                            # place it first: a widget shown before it has a place
+                self.grid.addWidget(r["box"], n // 2, n % 2)       # flashes up as a little window of its own
                 n += 1
+            r["box"].setVisible(show)
 
     def apply_data(self, d):
         self._build_rules(d)

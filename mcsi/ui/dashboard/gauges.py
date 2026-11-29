@@ -7,7 +7,7 @@ import random
 import time
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import QHBoxLayout, QWidget
 
@@ -155,10 +155,14 @@ class CubeGauge(QWidget):
 
 
 class CubeRow(QWidget):
-    """CPU, memory and players as three cubes."""
+    """CPU, memory and players as three cubes. A click opens the performance charts."""
+
+    clicked = pyqtSignal()
 
     def __init__(self):
         super().__init__()
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(_("Show the performance charts"))
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(2)
@@ -172,6 +176,10 @@ class CubeRow(QWidget):
         self.timer.timeout.connect(self._frame)
         self._last = time.monotonic()
         self.ram, self.maxp = 0, 20
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
 
     def showEvent(self, e):
         self._last = time.monotonic()
@@ -204,10 +212,17 @@ class CubeRow(QWidget):
         else:
             self.cpu.set(0, "0/100" if not alive else "—", alive)
         ram = self.ram
-        if "rss" in st and ram:
+        if "heap" in st and ram:                      # what the game really uses of its -Xmx
+            frac = st["heap"] / (ram * 1024 ** 3)
+            self.mem.set(frac, f"{min(100, frac * 100):.0f}/100", True)
+            self.mem.setToolTip(_("Memory in use: {0} of {1} GB (the whole Java process holds {2})").format(
+                S.human_size(st["heap"]), ram, S.human_size(st.get("rss", 0))))
+        elif "rss" in st and ram:
             frac = st["rss"] / (ram * 1024 ** 3)
             self.mem.set(frac, f"{min(100, frac * 100):.0f}/100", True)
-            self.mem.setToolTip(_("Memory: {0} of {1} GB").format(S.human_size(st["rss"]), ram))
+            self.mem.setToolTip(_("Memory held by Java: {0} (limit for the game: {1} GB). Java reserves its "
+                                  "whole limit early and also needs some memory outside it, so this sits near "
+                                  "or a bit above 100%.").format(S.human_size(st["rss"]), ram))
         else:
             self.mem.set(0, "0/100" if not alive else "—", alive)
             self.mem.setToolTip(_("Memory: {0} of {1} GB").format("0", ram or "?"))

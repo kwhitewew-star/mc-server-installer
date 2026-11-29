@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.2.0
+
+Four new things in the server dashboard.
+
+- **Performance** (new tab, or click the cubes): TPS, CPU, memory and players over the last 5 minutes,
+  15 minutes or hour, each in its own chart with the exact value under the mouse. TPS comes from the
+  server itself every 10 seconds: `tps` on Paper / Spigot / Purpur, `forge tps` / `neoforge tps`, and
+  `tick query` on vanilla and Fabric from 1.20.3 (vanilla before that shows CPU and memory only). The
+  answers stay out of the console. Below 15 TPS for 30 seconds the dashboard warns about lag and says when
+  it is over.
+- **Discord notifications.** Paste a channel webhook (Automation) and choose what to send: server started,
+  stopped or crashed, lag, players joining or leaving, finished backups, scheduled restarts. "Send a test"
+  checks it right away.
+- **Scheduled tasks** (Automation): announcements or console commands every day at a set time, or every
+  N minutes while the server runs. Untick one to pause it; "Run selected now" tries it.
+- **Player details** (Players → ⓘ Details): game mode, world and position (copy a `/tp` to that spot),
+  health, hunger, experience, active effects, armor and off hand, the whole inventory with the selected
+  hotbar slot, and the ender chest. Read with `/data get entity`, for both the old and the 1.21.5+ layout.
+- **Mod and plugin updates** (Mods · plugins): "Check for updates" finds every jar on Modrinth by its
+  SHA-1 and shows which ones have a newer build for this server's version and loader, which are up to date
+  and which are not on Modrinth. "Update all" (with the server stopped) installs them; the old jars are
+  kept in `.mcsi_old_addons`. "Ready for it?" checks a different Minecraft version before you move the
+  server to it: which mods and plugins already have a build for it, and which don't yet.
+- If a server does not understand the speed command, the dashboard stops asking instead of filling the
+  console with "Unknown command".
+- **Memory shows what the game really uses.** The RAM cube and the memory chart used to show everything the
+  Java process holds, which sits at or above the -Xmx limit (Java reserves the whole limit early, more so
+  with -Xms = -Xmx, and needs some memory outside it), so it always looked full, e.g. "6.4 of 6 GB". The
+  dashboard now asks Java itself (`jcmd GC.heap_info`, part of every JDK, every 10 seconds; both the old and
+  the Java 25 answer format, and `jstat` on Java 8) and shows the
+  heap in use, with the whole process as a second number. With a JRE only it falls back to the old number
+  and explains why it sits near 100% (with the reason jcmd gave, if it was tried). CPU below 10% shows a
+  decimal, so an idle server reads 0.4% rather than 0%.
+- Fixed: opening the World tab made small empty windows flash up for a moment (one per game rule). A new
+  test opens every dashboard screen and fails if any widget appears as a window of its own.
+
 ## 1.1.1
 
 Polish for the dashboard.

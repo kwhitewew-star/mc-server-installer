@@ -30,6 +30,9 @@ DEFAULT_SETTINGS = {
     "backup_keep": 10,
     "daily_restart": "",           # "HH:MM" or ""
     "restart_on_crash": False,
+    "discord_url": "",             # channel webhook for notifications ("" = off)
+    "discord_events": ["start", "stop", "crash", "lag"],
+    "schedule": [],                # [{"every": minutes | 0, "when": "HH:MM", "action": "say"|"cmd", "text", "on"}]
 }
 
 

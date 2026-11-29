@@ -22,6 +22,7 @@ from .controller import Controller
 from .gauges import CubeRow
 from .manage import ManageTab
 from .players import PlayersTab
+from .speed import SpeedTab
 from .world import QuickTab
 
 
@@ -88,7 +89,8 @@ class Dashboard(QWidget):
     tint = pyqtSignal(str)               # colour of the selected server's state, for the backdrop
 
     TABS = [("console", _("Console"), ConsoleTab), ("players", _("Players"), PlayersTab),
-            ("world", _("World"), QuickTab), ("manage", _("Server management"), ManageTab)]
+            ("world", _("World"), QuickTab), ("speed", _("Performance"), SpeedTab),
+            ("manage", _("Server management"), ManageTab)]
 
     def __init__(self, st):
         super().__init__()
@@ -170,6 +172,7 @@ class Dashboard(QWidget):
         hero.addLayout(left, 1)
         self.cubes = CubeRow()
         self.cubes.setFixedHeight(130)
+        self.cubes.clicked.connect(lambda: self.show_tab("speed"))
         hero.addWidget(self.cubes)
         ml.addLayout(hero)
         self._lan = ""

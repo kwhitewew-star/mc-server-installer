@@ -106,6 +106,10 @@ class PlayersTab(Tab):
         self.who.setToolTip(_("Choose who is online, everyone, or type the name of someone who is offline."))
         self.who.currentTextChanged.connect(lambda _t: self._show_target())
         top.addWidget(self.who)
+        self.info_btn = small_btn(_("ⓘ Details"))
+        self.info_btn.setToolTip(_("Position, health, hunger, experience, effects, inventory and ender chest"))
+        self.info_btn.clicked.connect(self._details)
+        top.addWidget(self.info_btn)
         self.to = label("", "small")
         top.addWidget(self.to, 1)
         self.root.addLayout(top)
@@ -191,6 +195,17 @@ class PlayersTab(Tab):
             r.btn.setEnabled(live and not (t == "@a" and r in self.single))
         if hasattr(self, "attr_reset"):
             self.attr_reset.setEnabled(live)
+        if hasattr(self, "info_btn"):
+            self.info_btn.setEnabled(live and t != "@a")
+
+    def _details(self):
+        t = self.target()
+        if not self.ctl or t == "@a":
+            return
+        from .playercard import PlayerCard
+        card = PlayerCard(self.window(), self.ctl, t)
+        card.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        card.show()
 
     def refresh_online(self):
         cur = self.who.currentText()

@@ -100,6 +100,27 @@ def get_bytes(url: str, timeout: float = 30, cache_sec: float = 300, retries: in
     return data
 
 
+def post_json(url: str, body, timeout: float = 20, headers: Optional[dict] = None):
+    """POST a JSON body. Returns the decoded JSON answer (None for an empty answer, e.g. HTTP 204)."""
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST", headers={
+        "User-Agent": USER_AGENT, "Content-Type": "application/json", "Accept": "application/json",
+        **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=_context()) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", "replace")[:200]
+        except OSError:
+            pass
+        raise NetError(f"HTTP {e.code}: {detail or e.reason}") from e
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+        raise NetError(_("Could not connect to {0}: {1}").format(url.split("?")[0], describe(e))) from e
+    return json.loads(raw) if raw.strip() else None
+
+
 def get_json(url: str, timeout: float = 30):
     data = get_bytes(url, timeout)
     try:
