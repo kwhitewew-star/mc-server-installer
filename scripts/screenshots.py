@@ -47,6 +47,17 @@ upnp.default_gateway = lambda: "192.168.0.1"
 state.CONFIG = Path(tempfile.mkdtemp()) / "config.json"
 state.CONFIG.write_text('{"fx": "off", "app": {"language": "%s"}}' % args.lang, encoding="utf-8")
 
+from mcsi.core import servers  # noqa: E402
+
+_tmp = Path(tempfile.mkdtemp())
+servers.REGISTRY = _tmp / "servers.json"
+_srv = _tmp / "Survival SMP"
+(_srv / "world").mkdir(parents=True)
+(_srv / "start.bat").write_text("@echo off\njava -Xms4G -Xmx4G -jar server.jar nogui\n")
+(_srv / "server.properties").write_text("motd=Hello\nserver-port=25565\nmax-players=20\nlevel-name=world\n")
+(_srv / "mcsi_install.json").write_text('{"server": "paper", "mc": "26.3", "ram_gb": 4}')
+servers.add_script(str(_srv / "start.bat"))
+
 from mcsi.ui.main_window import MainWindow  # noqa: E402
 from mcsi.ui.widgets import pick_font, qss  # noqa: E402
 
@@ -124,6 +135,10 @@ w.ports.close_anim(); wait(400)
 w.open_settings(); wait(600)
 shot("10_settings", w.settings)
 w.settings.close_anim(); wait(400)
+w.toggle_dashboard(); wait(500)
+for i, (key, _t, _c) in enumerate(w.dashboard.TABS):
+    w.dashboard.show_tab(key); wait(400)
+    shot(f"11_dashboard_{i + 1}_{key}", w.dashboard)
 print(f"[{args.lang}] screenshots -> {OUT}")
 print("overflow:", overflow or "none")
 w.close()

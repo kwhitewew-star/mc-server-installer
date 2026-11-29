@@ -1,0 +1,428 @@
+"""Running a server from its start script and talking to it (no Qt).
+
+* Started from the dashboard: the script runs as a child process; its console output comes back line by
+  line and commands are written to its input, exactly like typing in the server window.
+* Started somewhere else (double-clicked start.bat): the dashboard follows logs/latest.log and sends
+  commands through RCON (if enable-rcon is on).
+"""
+
+from __future__ import annotations
+
+import locale
+import os
+import re
+import signal
+import subprocess
+import threading
+import time
+from typing import Callable, Optional
+
+from .java import NO_WINDOW, WINDOWS
+from .servers import Server, latest_log, rcon_settings
+
+READY_RE = re.compile(r"Done \(\d+[.,]?\d*s\)!|Done \(\d|For help, type")
+STOPPING_RE = re.compile(r"Stopping (the )?server|Closing Server|Saving worlds|All dimensions are saved|"
+                         r"ThreadedAnvilChunkStorage.*saved")
+JOIN_RE = re.compile(r"\]: (?:\[[^\]]*\] )?([A-Za-z0-9_]{2,16}) joined the game")
+LEAVE_RE = re.compile(r"\]: (?:\[[^\]]*\] )?([A-Za-z0-9_]{2,16}) left the game")
+LIST_RE = re.compile(r"There are (\d+)\s*(?:of a max(?: of)?|/)\s*(\d+) players online:?\s*(.*)$")
+CHAT_RE = re.compile(r"\]: (?:\[Not Secure\] )?<([A-Za-z0-9_]{2,16})> (.*)$")
+RULE_RE = re.compile(r"Gamerule (\S+) is currently set to: (\S+)")
+COLOR_RE = re.compile(r"§[0-9a-fk-orx]|\x1b\[[0-9;]*m", re.I)
+RESTART_RE = re.compile(r"Restarting in|restarting in|Server stopped\. Restart")
+PAUSE_RE = re.compile(r"Press any key|계속하려면 아무 키|続行するには|按任意键|Presione una tecla")
+
+
+def classify(line: str) -> str:
+    """error | warn | chat | join | leave | info (for colouring and filters)."""
+    if CHAT_RE.search(line):
+        return "chat"
+    if JOIN_RE.search(line):
+        return "join"
+    if LEAVE_RE.search(line):
+        return "leave"
+    head = line[:80]
+    if re.search(r"/(ERROR|FATAL)\]|\[(ERROR|FATAL)\]|^\s*(Caused by|Exception|at )|Exception:", head) or \
+            line.lstrip().startswith(("Caused by:", "at ")):
+        return "error"
+    if re.search(r"/WARN\]|\[WARN\]|WARNING", head):
+        return "warn"
+    return "info"
+
+
+def parse_players(text: str) -> Optional[list[str]]:
+    m = LIST_RE.search(COLOR_RE.sub("", text))
+    if not m:
+        return None
+    names = [n.strip() for n in re.split(r",\s*", m.group(3)) if n.strip()]
+    # Paper/Spigot may prefix groups ("default: Steve")
+    return [re.sub(r"^[^:]+:\s*", "", n) if ":" in n else n for n in names]
+
+
+def _decode(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode(locale.getpreferredencoding(False) or "cp949", "replace")
+
+
+try:
+    import psutil  # type: ignore
+except ImportError:          # optional: CPU / memory numbers
+    psutil = None
+
+
+class Runner:
+    """One server's process (or the connection to a server started elsewhere)."""
+
+    def __init__(self, server: Server, on_line: Callable[[str], None] = lambda s: None,
+                 on_state: Callable[[str], None] = lambda s: None):
+        self.server = server
+        self.on_line = on_line
+        self.on_state = on_state
+        self.state = "stopped"          # stopped | starting | running | stopping | attached
+        self.proc: Optional[subprocess.Popen] = None
+        self.players: list[str] = []
+        self.max_players = 0
+        self.started_at = 0.0
+        self.exit_code: Optional[int] = None
+        self.crashed = False
+        self._stop_requested = False
+        self._rcon = None
+        self._tail_stop = threading.Event()
+        self._lock = threading.Lock()
+        self._rules: dict[str, str] = {}
+        self.quiet_rules_until = 0.0
+        self._jproc = None
+        self._stats: dict = {}
+        self._sampling = False
+
+    # ---- state ----
+    def _set(self, st: str) -> None:
+        self.state = st
+        self.on_state(st)
+
+    @property
+    def alive(self) -> bool:
+        return self.state in ("starting", "running", "stopping", "attached")
+
+    @property
+    def uptime(self) -> float:
+        return time.time() - self.started_at if self.alive and self.started_at else 0.0
+
+    # ---- start / stop ----
+    def start(self) -> None:
+        if self.alive:
+            return
+        script = self.server.script
+        folder = str(self.server.folder)
+        if script.lower().endswith(".sh"):
+            cmd = ["bash", script]
+        else:
+            cmd = ["cmd", "/d", "/c", script]
+        env = dict(os.environ, MCSI_DASHBOARD="1")
+        kw: dict = dict(cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        if WINDOWS:
+            kw["creationflags"] = NO_WINDOW | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            kw["start_new_session"] = True
+        self.players, self._rules = [], {}
+        self.crashed = False
+        self.exit_code = None
+        self._stop_requested = False
+        self.proc = subprocess.Popen(cmd, **kw)
+        self.started_at = time.time()
+        self._set("starting")
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        proc = self.proc
+        assert proc and proc.stdout
+        for raw in iter(proc.stdout.readline, b""):
+            line = _decode(raw).rstrip("\r\n")
+            self._handle(line)
+            if PAUSE_RE.search(line) or (self.state in ("stopping", "stopped") and RESTART_RE.search(line)):
+                self._kill_tree()               # "pause" (Java has ended) or a restart loop after Stop
+        code = proc.wait()
+        self.exit_code = code
+        was = self.state
+        self.proc = None
+        self.crashed = not self._stop_requested and was in ("starting", "running")
+        self.players = []
+        self._set("stopped")
+
+    def _handle(self, line: str) -> None:
+        clean = COLOR_RE.sub("", line)
+        if self.state == "starting" and READY_RE.search(clean):
+            self._set("running")
+        elif self.state in ("running", "attached") and STOPPING_RE.search(clean):
+            if self.state == "running":
+                self._set("stopping")
+        m = JOIN_RE.search(clean)
+        if m and m.group(1) not in self.players:
+            self.players.append(m.group(1))
+        m = LEAVE_RE.search(clean)
+        if m and m.group(1) in self.players:
+            self.players.remove(m.group(1))
+        names = parse_players(clean)
+        if names is not None:
+            self.players = names
+            lm = LIST_RE.search(clean)
+            if lm:
+                self.max_players = int(lm.group(2))
+        m = RULE_RE.search(clean)
+        if m:
+            self._rules[m.group(1)] = m.group(2)
+            self._rules[m.group(1).replace("minecraft:", "")] = m.group(2)     # 1.21.11+ prints the full id
+            if time.time() < self.quiet_rules_until:    # answers to the dashboard's own questions: not log lines
+                return
+        self.on_line(clean)
+
+    def send(self, command: str) -> str:
+        """Run a console command. Returns the RCON answer when attached ("" when the answer goes to the log)."""
+        command = command.strip().lstrip("/")
+        if not command:
+            return ""
+        if self.proc and self.proc.stdin and self.proc.poll() is None:
+            enc = "utf-8"
+            try:
+                self.proc.stdin.write((command + "\n").encode(enc, "replace"))
+                self.proc.stdin.flush()
+            except OSError:
+                pass
+            return ""
+        if self.state == "attached":
+            ans = self._rcon_cmd(command)
+            for ln in (ans or "").splitlines():
+                self._handle("[RCON] " + ln)
+            return ans
+        return ""
+
+    def stop(self, timeout: float = 90) -> None:
+        if self.state == "attached":
+            self._stop_requested = True
+            self.send("stop")
+            return
+        if not self.proc:
+            return
+        self._stop_requested = True
+        self._set("stopping")
+        self.send("stop")
+        threading.Thread(target=self._watch_stop, args=(timeout,), daemon=True).start()
+
+    def _watch_stop(self, timeout: float) -> None:
+        end = time.time() + timeout
+        seen_java = False
+        while time.time() < end and self.proc:
+            if psutil is not None:
+                j = self._java()
+                if j is not None:
+                    seen_java = True
+                elif seen_java or time.time() > end - timeout + 5:
+                    break                       # Java exited; the script may still wait (pause / restart loop)
+            time.sleep(0.5)
+        if self.proc:
+            time.sleep(1.0)
+            self._kill_tree()
+
+    def kill(self) -> None:
+        self._stop_requested = True
+        self._kill_tree()
+
+    def _kill_tree(self) -> None:
+        proc = self.proc
+        if not proc or proc.poll() is not None:
+            return
+        try:
+            if WINDOWS:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
+                               creationflags=NO_WINDOW, timeout=20)
+            else:
+                os.killpg(proc.pid, signal.SIGKILL)
+        except (OSError, subprocess.SubprocessError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    # ---- server started elsewhere ----
+    def attach(self) -> bool:
+        """Follow a server that runs outside the dashboard: log tail + RCON (if enabled)."""
+        if self.alive:
+            return True
+        on, rport, pw = rcon_settings(self.server)
+        if on and pw:
+            from .rcon import Rcon, RconError
+            r = Rcon("127.0.0.1", rport, pw, timeout=3)
+            try:
+                r.connect()
+            except RconError:
+                r = None
+            self._rcon = r
+        self.started_at = time.time()
+        self._stop_requested = False
+        self._set("attached")
+        self._tail_stop.clear()
+        threading.Thread(target=self._tail, daemon=True).start()
+        if self._rcon:
+            threading.Thread(target=lambda: self.send("list"), daemon=True).start()
+        return True
+
+    @property
+    def can_command(self) -> bool:
+        return bool(self.proc) or (self.state == "attached" and self._rcon is not None)
+
+    def detach(self) -> None:
+        self._tail_stop.set()
+        if self._rcon:
+            self._rcon.close()
+            self._rcon = None
+        if self.state == "attached":
+            self._set("stopped")
+
+    def _rcon_cmd(self, cmd: str) -> str:
+        if not self._rcon:
+            return ""
+        from .rcon import RconError
+        try:
+            return self._rcon.command(cmd)
+        except (RconError, OSError) as e:
+            return f"RCON: {e}"
+
+    def _tail(self) -> None:
+        path = latest_log(self.server)
+        pos = path.stat().st_size if path.exists() else 0
+        pos = max(0, pos - 32 * 1024)            # show a little of what happened before
+        first = True
+        buf = b""
+        while not self._tail_stop.is_set():
+            try:
+                size = path.stat().st_size
+                if size < pos:                   # log rotated (server restarted)
+                    pos = 0
+                if size > pos:
+                    with open(path, "rb") as f:
+                        f.seek(pos)
+                        buf += f.read(size - pos)
+                    pos = size
+                    *lines, buf = buf.split(b"\n")
+                    if first and lines:
+                        lines = lines[1:]        # first line may be cut
+                    for ln in lines:
+                        self._handle(_decode(ln).rstrip("\r"))
+                    first = False
+            except OSError:
+                pass
+            if self._stop_requested and not self._port_busy():
+                self._tail_stop.set()
+                if self._rcon:
+                    self._rcon.close()
+                    self._rcon = None
+                self.players = []
+                self._set("stopped")
+                return
+            time.sleep(0.5)
+
+    def _port_busy(self) -> bool:
+        from .ports import in_use
+        from .servers import port
+        return in_use(port(self.server))
+
+    # ---- numbers ----
+    def _find_java(self):
+        """The server's Java process: a child of our script, or (server started elsewhere) the Java
+        process whose working folder is the server folder."""
+        if psutil is None:
+            return None
+        try:
+            if self.proc:
+                p = psutil.Process(self.proc.pid)
+                return self._biggest([c for c in [p] + p.children(recursive=True)
+                                      if (c.name() or "").lower().startswith("java")])
+            want = os.path.normcase(os.path.abspath(str(self.server.folder)))
+            found = []
+            for c in psutil.process_iter(["name"]):
+                try:
+                    if (c.info["name"] or "").lower().startswith("java") and \
+                            os.path.normcase(os.path.abspath(c.cwd())) == want:
+                        found.append(c)
+                except (psutil.Error, OSError):
+                    continue
+            return self._biggest(found)
+        except (psutil.Error, OSError):
+            return None
+        return None
+
+    @staticmethod
+    def _biggest(procs: list):
+        """Oracle's java.exe on the PATH is a tiny launcher that starts the real Java as its child:
+        the server is the Java process that uses the most memory."""
+        best, size = None, -1
+        for c in procs:
+            try:
+                rss = c.memory_info().rss
+            except (psutil.Error, OSError):
+                continue
+            if rss > size:
+                best, size = c, rss
+        return best
+
+    def _java(self):
+        j = self._jproc
+        try:
+            if j is not None and j.is_running():
+                return j
+        except (psutil.Error, OSError):
+            pass
+        self._jproc = self._find_java()
+        if self._jproc is not None:
+            try:
+                self._jproc.cpu_percent(None)        # first call only sets the starting point
+            except (psutil.Error, OSError):
+                self._jproc = None
+        return self._jproc
+
+    def _sample_loop(self) -> None:
+        """Measure CPU and memory once a second in the background (never on the UI thread)."""
+        cores = max(1, (psutil.cpu_count() or 1)) if psutil else 1
+        misses = 0
+        while self.alive:
+            fresh = self._jproc is None
+            j = self._java()
+            if j is None:
+                self._stats = {}
+                misses += 1
+                time.sleep(1.0 if (self.proc or misses < 5) else 5.0)   # scanning all processes is slow
+                continue
+            if fresh:
+                time.sleep(1.0)
+            elif time.time() - self.started_at < 40 and int(time.time()) % 5 == 0:
+                better = self._find_java()      # while starting, the real JVM may appear after its launcher
+                if better is not None and better.pid != j.pid:
+                    self._jproc = None
+                    continue
+            try:
+                with j.oneshot():
+                    self._stats = {"cpu": min(100.0, j.cpu_percent(None) / cores), "rss": j.memory_info().rss}
+            except (psutil.Error, OSError):
+                self._jproc = None
+                self._stats = {}
+            time.sleep(1.0)
+        self._stats = {}
+        self._jproc = None
+        self._sampling = False
+
+    def _start_sampling(self) -> None:
+        if psutil is None or self._sampling:
+            return
+        self._sampling = True
+        threading.Thread(target=self._sample_loop, daemon=True).start()
+
+    def stats(self) -> dict:
+        """cpu (% of the whole PC) and rss (bytes) of the server's Java process; {} when unknown."""
+        if self.alive:
+            self._start_sampling()
+        return dict(self._stats)
+
+    def rule(self, name: str) -> Optional[str]:
+        return self._rules.get(name)

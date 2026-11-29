@@ -222,6 +222,9 @@ MANAGE: list[S] = [
       _("Asks your router to open the server port (UPnP, PCP or NAT-PMP) so friends outside your network can join"), "b"),
     S("manage:firewall_auto", _("Allow through Windows Firewall"), "bool", True, _("Extras"),
       _("Adds inbound rules for the server ports during install (one administrator prompt)"), "b"),
+    S("manage:rcon_auto", _("Remote commands for the dashboard (RCON)"), "bool", True, _("Extras"),
+      _("Turns RCON on with a random password, so the dashboard can send commands even when the server was "
+        "started from start.bat. The RCON port is not opened in the firewall or router.")),
     S("manage:first_run", _("First run after install"), "bool", True, _("Extras"),
       _("Creates the world, applies game rules and ops, then stops"), "b"),
 ]

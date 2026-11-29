@@ -339,3 +339,191 @@ void main() {
     frag = vec4(pow(max(col, 0.0), vec3(0.95)), 1.0);
 }
 """
+
+# ------------------------------------------------------------------ 4. Server dashboard: a block world to fly over
+DASH_FS = """
+#version 330 core
+in vec2 vUv;
+out vec4 frag;
+uniform vec2  uRes;
+uniform float uTime;
+uniform vec2  uMouse;
+uniform vec3  uC1, uC2;
+uniform int   uSteps;
+uniform float uLive;       // 0 = server stopped (calm, dim) .. 1 = running
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float colH(vec2 c) {                       // height of the block column in grid cell c
+    float h = hash(c);
+    float wave = sin(c.x * 0.31 + uTime * 0.22) * cos(c.y * 0.27 - uTime * 0.17);
+    float tower = step(0.93, hash(c + 17.0)) * (1.6 + 1.2 * sin(uTime * 0.5 + h * 6.28));
+    return 0.3 + 2.2 * h * h + 0.9 * wave + tower * (0.4 + 0.6 * uLive);
+}
+
+void main() {
+    vec2 uv = (vUv * uRes - 0.5 * uRes) / uRes.y;
+    vec3 ro = vec3(uMouse.x * 0.8 + sin(uTime * 0.07) * 2.0, 8.0 + uMouse.y * 0.5, uTime * (0.7 + 0.5 * uLive));
+    vec3 fw = normalize(vec3(0.12 * sin(uTime * 0.05), -0.62, 1.0));
+    vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), fw));
+    vec3 up = cross(fw, rt);
+    vec3 rd = normalize(fw * 1.25 + uv.x * rt + uv.y * up);
+
+    vec3 sky = mix(vec3(0.012, 0.016, 0.045), vec3(0.03, 0.04, 0.10), smoothstep(-0.3, 0.5, uv.y));
+    sky += uC1 * 0.10 * exp(-abs(uv.y - 0.34) * 7.0) * (0.5 + 0.5 * uLive);       // glow at the horizon
+    vec3 col = sky;
+
+    vec2 cell = floor(ro.xz);
+    vec2 sg = sign(rd.xz);
+    vec2 inv = 1.0 / max(abs(rd.xz), vec2(1e-5));
+    vec2 tMax = (cell + max(sg, 0.0) - ro.xz) / (rd.xz + sg * 1e-6);
+    float t = 0.0;
+    vec3 n = vec3(0.0, 1.0, 0.0);
+    bool hit = false;
+    float h = 0.0;
+    for (int i = 0; i < 96; i++) {
+        if (i >= uSteps) break;
+        h = colH(cell);
+        if (ro.y + rd.y * t < h) { hit = true; break; }                           // the side of a column
+        float tn = min(tMax.x, tMax.y);
+        if (ro.y + rd.y * tn < h) { t = (h - ro.y) / rd.y; n = vec3(0.0, 1.0, 0.0); hit = true; break; }
+        if (tMax.x < tMax.y) { t = tMax.x; tMax.x += inv.x; cell.x += sg.x; n = vec3(-sg.x, 0.0, 0.0); }
+        else                 { t = tMax.y; tMax.y += inv.y; cell.y += sg.y; n = vec3(0.0, 0.0, -sg.y); }
+        if (t > 70.0) break;
+    }
+    if (hit) {
+        vec3 p = ro + rd * t;
+        float id = hash(cell + 3.0);
+        vec3 base = mix(vec3(0.035, 0.045, 0.10), vec3(0.07, 0.09, 0.19), id);
+        vec3 L = normalize(vec3(-0.45, 0.8, -0.35));
+        float dif = 0.25 + 0.75 * max(dot(n, L), 0.0);
+        vec3 c = base * dif;
+        vec2 f = fract(p.xz);
+        float edge;
+        if (n.y > 0.5) {                                                          // top face: bright rim
+            vec2 d = min(f, 1.0 - f);
+            edge = smoothstep(0.07, 0.0, min(d.x, d.y));
+            c += uC2 * 0.05;
+        } else {                                                                  // side: rim + fade to the ground
+            float u = abs(n.x) > 0.5 ? f.y : f.x;
+            float du = min(u, 1.0 - u);
+            edge = max(smoothstep(0.07, 0.0, du), smoothstep(0.09, 0.0, h - p.y));
+            c *= 0.45 + 0.55 * smoothstep(-1.5, h, p.y);
+        }
+        c += uC1 * edge * (0.16 + 0.22 * uLive);
+        float lit = step(0.90, hash(cell + 9.0));                                 // some blocks glow
+        float pulse = 0.5 + 0.5 * sin(uTime * (0.8 + id * 1.5) + id * 40.0);
+        c += mix(uC1, uC2, id) * lit * (n.y > 0.5 ? 0.55 : 0.18) * (0.25 + 0.75 * pulse) * (0.3 + 0.7 * uLive);
+        float fog = 1.0 - exp(-t * 0.042);
+        col = mix(c, sky, fog);
+    }
+    frag = vec4(col, 1.0);
+}
+"""
+
+# ------------------------------------------------------------------ 5. Dashboard gauges: glass cubes that fill up
+CUBE_FS = """
+#version 330 core
+out vec4 frag;
+uniform vec2  uRes;
+uniform float uTime;
+uniform int   uN;
+uniform vec4  uG[4];       // x, y (from bottom), w, h in pixels
+uniform vec4  uV[4];       // level 0..1, angle, unused, unused
+uniform vec3  uCol[4];
+
+vec2 box(vec3 ro, vec3 rd, vec3 lo, vec3 hi, out vec3 nN, out vec3 nF) {
+    vec3 inv = 1.0 / rd;
+    vec3 t0 = (lo - ro) * inv, t1 = (hi - ro) * inv;
+    vec3 a = min(t0, t1), b = max(t0, t1);
+    float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
+    nN = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz);
+    nF = sign(rd) * step(b.xyz, b.yzx) * step(b.xyz, b.zxy);
+    return vec2(tn, tf);
+}
+
+float edgeGlow(vec3 p, vec3 n, float width) {      // bright lines along the edges of a unit cube face
+    vec3 q = abs(p) * (1.0 - abs(n));
+    float m = max(max(q.x, q.y), q.z);
+    return smoothstep(1.0 - width, 1.0, m);
+}
+
+vec4 cube(vec2 uv, float level, float ang, vec3 tint) {
+    float ca = cos(ang), sa = sin(ang);
+    vec3 ro = vec3(0.0, 2.35, 4.6);
+    vec3 fw = normalize(-ro), rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0))), up = cross(rt, fw);
+    vec3 rd = normalize(fw * 2.55 + uv.x * rt + uv.y * up);
+    ro = vec3(ro.x * ca - ro.z * sa, ro.y, ro.x * sa + ro.z * ca);              // turn the camera, not the cube
+    rd = vec3(rd.x * ca - rd.z * sa, rd.y, rd.x * sa + rd.z * ca);
+    vec3 L = normalize(vec3(-0.5 * ca - 0.6 * sa, 0.9, -0.5 * sa + 0.6 * ca));
+    vec3 nN, nF;
+    vec2 tb = box(ro, rd, vec3(-1.0), vec3(1.0), nN, nF);
+    vec4 acc = vec4(0.0);
+    // soft light on the floor under the cube
+    float tf = (-1.02 - ro.y) / rd.y;
+    if (rd.y < 0.0) {
+        vec3 pf = ro + rd * tf;
+        float g = exp(-dot(pf.xz, pf.xz) * 0.55) * (0.10 + 0.45 * level);
+        acc = vec4(tint * g, g * 0.9);
+    }
+    if (tb.x > tb.y || tb.y < 0.0) return acc;
+    vec3 pN = ro + rd * tb.x, pF = ro + rd * tb.y;
+    vec4 col = vec4(0.0);
+    // 1) front glass
+    float fres = pow(1.0 - max(dot(-rd, nN), 0.0), 3.0);
+    float eN = edgeGlow(pN, nN, 0.07);
+    float aG = 0.05 + 0.20 * fres + 0.75 * eN;
+    vec3 cG = vec3(0.85, 0.93, 1.0) * (0.35 + 0.65 * eN) + tint * 0.15;
+    col = vec4(cG * aG, aG);
+    // 2) what is inside
+    if (level > 0.004) {
+        float wave = 0.018 * sin(uTime * 2.3 + pN.x * 3.0) * min(1.0, min(level, 1.0 - level) * 20.0);
+        float top = -0.92 + 1.84 * level + wave;
+        vec3 lN, lF;
+        vec2 tl = box(ro, rd, vec3(-0.92), vec3(0.92, top, 0.92), lN, lF);
+        if (tl.x <= tl.y && tl.y > 0.0) {
+            vec3 pl = ro + rd * tl.x;
+            float dif = 0.38 + 0.62 * max(dot(lN, L), 0.0);
+            float depth = clamp((tl.y - tl.x) * 0.45, 0.0, 1.0);
+            vec3 c = tint * dif * (0.75 + 0.35 * depth);
+            if (lN.y > 0.5) {                                                    // the surface
+                c += vec3(1.0) * 0.16 + tint * 0.25;
+                c += vec3(1.0) * pow(max(dot(reflect(-L, lN), -rd), 0.0), 24.0) * 0.5;
+            } else {
+                c *= 0.72 + 0.28 * smoothstep(-0.92, top, pl.y);                 // darker towards the bottom
+                c += vec3(1.0) * smoothstep(0.035, 0.0, top - pl.y) * 0.35;      // bright line at the surface
+            }
+            float aL = 0.93;
+            col.rgb += (1.0 - col.a) * c * aL;
+            col.a += (1.0 - col.a) * aL;
+        }
+    }
+    // 3) back glass edges seen through the front
+    float eF = edgeGlow(pF, nF, 0.06);
+    float aB = 0.04 + 0.35 * eF;
+    col.rgb += (1.0 - col.a) * vec3(0.8, 0.9, 1.0) * aB * 0.8;
+    col.a += (1.0 - col.a) * aB;
+    acc.rgb = acc.rgb * (1.0 - col.a) + col.rgb;
+    acc.a = acc.a * (1.0 - col.a) + col.a;
+    return acc;
+}
+
+void main() {
+    vec2 px = gl_FragCoord.xy;
+    vec4 outc = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+        if (i >= uN) break;
+        vec4 r = uG[i];
+        if (px.x < r.x || px.y < r.y || px.x > r.x + r.z || px.y > r.y + r.w) continue;
+        vec4 s = vec4(0.0);
+        for (int k = 0; k < 4; k++) {                                            // 2x2 samples: smooth edges
+            vec2 o = vec2(float(k & 1), float(k >> 1)) * 0.5 - 0.25;
+            vec2 uv = ((px + o) - (r.xy + r.zw * 0.5)) / (r.w * 0.5);
+            s += cube(uv, uV[i].x, uV[i].y, uCol[i]);
+        }
+        vec2 e = abs(px - (r.xy + r.zw * 0.5)) / (r.zw * 0.5);
+        outc = s * 0.25 * smoothstep(1.0, 0.8, max(e.x, e.y));                   // no hard edge around the glow
+    }
+    frag = outc;                                                                 // premultiplied alpha
+}
+"""

@@ -24,7 +24,7 @@ from . import schema
 from .java import NO_WINDOW, WINDOWS, probe
 from .net import Cancelled, NetError, download, get_json
 from .providers import PROVIDERS, Launch
-from . import modpack, upnp, winfw
+from . import modpack, ports, servers, upnp, winfw
 from .versions import props_moved_to_gamerules, uses_snake_gamerules
 
 AIKAR = ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
@@ -278,6 +278,8 @@ class Installer:
             "server": p.server, "mc": p.mc, "build": p.build, "java": self.java, "ram_gb": p.ram_gb,
             "launch": launch.__dict__, "installed": datetime.now().isoformat(timespec="seconds"),
         }, ensure_ascii=False, indent=2), encoding="utf-8")
+        if servers.register_install(self.folder):
+            self.log(_("Added to the server dashboard"))
         self._progress(100)
         return launch
 
@@ -321,6 +323,17 @@ class Installer:
                 if s and not s.startswith("#") and "=" in s:
                     k, _x, val = s.partition("=")
                     merged[k.strip()] = val
+        v = dict(v)
+        if v.get("manage:rcon_auto", True) and not v.get("enable-rcon"):
+            v["enable-rcon"] = True
+            v["broadcast-rcon-to-ops"] = False
+            rp = int(v.get("rcon.port", 25575) or 25575)
+            busy = {int(v.get("server-port", 25565)), int(v.get("query.port", 0) or 0)}
+            while rp in busy or ports.in_use(rp):
+                rp += 1
+            v["rcon.port"] = rp
+        if v.get("enable-rcon") and not str(v.get("rcon.password", "")).strip():
+            v["rcon.password"] = "".join(secrets.choice(string.ascii_letters + string.digits) for _x in range(24))
         for s in schema.PROPS:
             val = v.get(s.key, s.default)
             if s.key == "management-server-secret":

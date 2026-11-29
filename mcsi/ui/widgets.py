@@ -61,19 +61,19 @@ QLabel#muted {{ color: {MUTED}; }}
 QLabel#small {{ color: {MUTED}; font-size: 8.8pt; }}
 QLabel#chip {{ background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
   border-radius: 9px; padding: 2px 9px; font-size: 8.6pt; color: {MUTED}; }}
-QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {{
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit {{
   background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.13);
   border-radius: 10px; padding: 7px 11px; selection-background-color: rgba(45,212,191,0.45); }}
-QLineEdit:hover, QSpinBox:hover, QComboBox:hover {{ border: 1px solid rgba(255,255,255,0.24); }}
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid rgba(94,234,212,0.85);
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {{ border: 1px solid rgba(255,255,255,0.24); }}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border: 1px solid rgba(94,234,212,0.85);
   background: rgba(255,255,255,0.09); }}
 QLineEdit:disabled, QComboBox:disabled {{ color: #6b7390; }}
 QComboBox::drop-down {{ border: none; width: 26px; }}
 QComboBox::down-arrow {{ image: url({arrow_svg()}); width: 12px; height: 12px; margin-right: 10px; }}
 QComboBox QAbstractItemView {{ background: #151b30; border: 1px solid rgba(255,255,255,0.14);
   border-radius: 8px; padding: 4px; outline: 0; selection-background-color: rgba(45,212,191,0.28); }}
-QSpinBox {{ padding: 7px 2px; }}
-QSpinBox::up-button, QSpinBox::down-button {{ subcontrol-origin: border; width: 0px; border: none; }}
+QSpinBox, QDoubleSpinBox {{ padding: 7px 2px; }}
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ subcontrol-origin: border; width: 0px; border: none; }}
 QPlainTextEdit {{ background: rgba(4,8,20,0.55); font-family: 'Cascadia Code','Consolas','D2Coding',monospace;
   font-size: 8.8pt; color: #b9f6e9; border-radius: 12px; padding: 10px; }}
 QListWidget {{ background: transparent; border: none; outline: 0; }}
@@ -205,10 +205,17 @@ def mix(a: QColor, b: QColor, t: float) -> QColor:
 
 # ------------------------------------------------------------------ Buttons
 class Button(QPushButton):
+    """A 3D key: the face sits on a darker base and sinks into it while pressed."""
+
+    DEPTH = 4
+
     def __init__(self, text: str, kind: str = "ghost", parent=None):
         super().__init__(text, parent)
         self.kind = kind
         self.h = Hover(self)
+        self.press = Hover(self, 70)
+        self.pressed.connect(lambda: self.press.to(1))
+        self.released.connect(lambda: self.press.to(0))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(40)
         f = self.font()
@@ -217,7 +224,7 @@ class Button(QPushButton):
 
     def sizeHint(self):
         s = super().sizeHint()
-        return QSize(max(s.width() + 28, 96), 42)
+        return QSize(max(s.width() + 28, 96), 44)
 
     def enterEvent(self, e):
         self.h.to(1)
@@ -230,36 +237,62 @@ class Button(QPushButton):
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         en = self.isEnabled()
         hv = self.h.value if en else 0
+        d = self.DEPTH
+        down = d * (self.press.value if en else 0.75)        # disabled keys stay pushed in
+        if self.isCheckable() and self.isChecked():
+            down = max(down, d * 0.6)
+        r = QRectF(self.rect()).adjusted(1, 1 + down, -1, -1 - d + down)
+        rad = min(12.0, r.height() / 2)
+        face = QPainterPath()
+        face.addRoundedRect(r, rad, rad)
+        base = QPainterPath()
+        base.addRoundedRect(QRectF(self.rect()).adjusted(1, 1 + d, -1, -1), rad, rad)
+        side = base.subtracted(face)
+        p.setPen(Qt.PenStyle.NoPen)
         if self.kind == "primary":
-            g = QLinearGradient(r.topLeft(), r.topRight())
             c1, c2 = QColor(ACCENT), QColor(ACCENT2)
             if not en:
                 c1.setAlpha(70)
                 c2.setAlpha(70)
+            sg = QLinearGradient(r.topLeft(), r.topRight())
+            sg.setColorAt(0, c1.darker(190))
+            sg.setColorAt(1, c2.darker(190))
+            p.fillPath(side, QBrush(sg))
+            g = QLinearGradient(r.topLeft(), r.topRight())
             g.setColorAt(0, c1.lighter(int(100 + 15 * hv)))
             g.setColorAt(1, c2.lighter(int(100 + 15 * hv)))
             if en and hv > 0:
                 glow = QColor(ACCENT)
-                glow.setAlpha(int(70 * hv))
-                p.setPen(QPen(glow, 6))
-                p.drawRoundedRect(r.adjusted(2, 2, -2, -2), 12, 12)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QBrush(g))
-            p.drawRoundedRect(r, 12, 12)
-            p.setPen(QColor("#04121a") if en else QColor(255, 255, 255, 90))
+                glow.setAlpha(int(60 * hv))
+                p.setPen(QPen(glow, 5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(2, 2, -2, -2), rad, rad)
+                p.setPen(Qt.PenStyle.NoPen)
+            p.fillPath(face, QBrush(g))
+            text = QColor("#04121a") if en else QColor(255, 255, 255, 90)
         elif self.kind == "danger":
-            p.setPen(QPen(QColor(251, 113, 133, int(120 + 100 * hv)), 1))
-            p.setBrush(QColor(251, 113, 133, int(25 + 35 * hv)))
-            p.drawRoundedRect(r, 12, 12)
-            p.setPen(QColor(DANGER) if en else QColor(255, 255, 255, 80))
+            p.fillPath(side, QColor(120, 30, 50, 150 if en else 70))
+            p.fillPath(face, QColor(74, 36, 58, 235) if en else QColor(60, 44, 62, 150))
+            p.fillPath(face, QColor(251, 113, 133, int(22 + 40 * hv)))
+            p.setPen(QPen(QColor(251, 113, 133, int(120 + 100 * hv) if en else 50), 1))
+            p.drawPath(face)
+            text = QColor(DANGER) if en else QColor(255, 255, 255, 80)
         else:
-            p.setPen(QPen(QColor(255, 255, 255, int(40 + 50 * hv)), 1))
-            p.setBrush(QColor(255, 255, 255, int(12 + 20 * hv)))
-            p.drawRoundedRect(r, 12, 12)
-            p.setPen(QColor(TEXT) if en else QColor(255, 255, 255, 80))
+            p.fillPath(side, QColor(6, 10, 24, 150 if en else 80))
+            fg = QLinearGradient(r.topLeft(), r.bottomLeft())
+            fg.setColorAt(0, QColor(58, 68, 104, 235 if en else 130))
+            fg.setColorAt(1, QColor(42, 50, 82, 235 if en else 130))
+            p.fillPath(face, QBrush(fg))
+            p.fillPath(face, QColor(255, 255, 255, int(22 * hv)))
+            p.setPen(QPen(QColor(255, 255, 255, int(46 + 50 * hv) if en else 24), 1))
+            p.drawPath(face)
+            text = QColor(TEXT) if en else QColor(255, 255, 255, 80)
+        if en:                                   # light catching the top edge of the face
+            p.setPen(QPen(QColor(255, 255, 255, 70 if self.kind == "primary" else 38), 1))
+            p.drawLine(QPointF(r.left() + rad, r.top() + 1), QPointF(r.right() - rad, r.top() + 1))
+        p.setPen(text)
         p.setFont(self.font())
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.text())
 

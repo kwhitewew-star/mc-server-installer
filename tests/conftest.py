@@ -16,6 +16,10 @@ import fake_api  # noqa: E402
 
 fake_api.install()
 
+import mcsi.core.mcdata as _mcdata  # noqa: E402
+
+_mcdata.DOWNLOAD = False            # command data: only the copy bundled with the app, never the network
+
 FAKE_JAVA = HERE / "fakejava" / "bin" / "java"
 
 
@@ -65,3 +69,10 @@ def _private_file_cache(tmp_path, monkeypatch):
     """Keep the modpack download cache out of the real home folder."""
     from mcsi.core import modpack
     monkeypatch.setattr(modpack, "_file_cache", lambda: tmp_path / "_filecache")
+
+
+@pytest.fixture(autouse=True)
+def _private_server_list(tmp_path, monkeypatch):
+    """Keep the dashboard's server list out of the real home folder."""
+    from mcsi.core import servers
+    monkeypatch.setattr(servers, "REGISTRY", tmp_path / "_servers.json")

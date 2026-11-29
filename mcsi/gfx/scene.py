@@ -16,7 +16,7 @@ from PyQt6.QtGui import QColor, QCursor, QSurfaceFormat
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
 from .anims import ANIM_BURST, ANIM_CENTER, ANIM_DUR, ANIM_FLASH, ANIM_ID, DEFAULT_DUR
-from .shaders import COMPOSITE_FS, FULLSCREEN_VS, PARTICLE_FS, PARTICLE_VS, SCENE_FS
+from .shaders import COMPOSITE_FS, CUBE_FS, DASH_FS, FULLSCREEN_VS, PARTICLE_FS, PARTICLE_VS, SCENE_FS
 from ..core.java import APP_DIR
 
 def gl_text(value) -> str:
@@ -157,6 +157,9 @@ class GLBackground(QOpenGLWidget):
         self.glass_vis = Smooth(1.0)
         self.reveal = Smooth(0.0)
         self.burst_world = None
+        self.dash = False                 # the server dashboard's own scene
+        self.live = Smooth(0.0)
+        self.gauges_provider: Callable[[], list] = lambda: []
         self.fbo = self.tex = 0
         self.fbo_size = (0, 0)
         self.timer = QTimer(self)
@@ -184,6 +187,13 @@ class GLBackground(QOpenGLWidget):
         if key not in ("install", "done"):
             self.energy.t = 0.0
             self.dir.t = 1.0
+
+    def set_dash(self, on: bool) -> None:
+        """Switch between the installer's glass scene and the dashboard's block world."""
+        self.dash = bool(on)
+
+    def set_live(self, v: float) -> None:
+        self.live.t = float(v)
 
     def set_accent(self, accent: str) -> None:
         for s, c in zip(self.c, theme(accent)):
@@ -261,8 +271,11 @@ class GLBackground(QOpenGLWidget):
             self.p_scene = self._compile(FULLSCREEN_VS, SCENE_FS)
             self.p_part = self._compile(PARTICLE_VS, PARTICLE_FS)
             self.p_comp = self._compile(FULLSCREEN_VS, COMPOSITE_FS)
+            self.p_dash = self._compile(FULLSCREEN_VS, DASH_FS)
+            self.p_cube = self._compile(FULLSCREEN_VS, CUBE_FS)
             self.loc = {}
-            for name, prog in (("s", self.p_scene), ("p", self.p_part), ("c", self.p_comp)):
+            for name, prog in (("s", self.p_scene), ("p", self.p_part), ("c", self.p_comp), ("d", self.p_dash),
+                               ("g", self.p_cube)):
                 n = GL.glGetProgramiv(prog, GL.GL_ACTIVE_UNIFORMS)
                 for i in range(n):
                     uname = gl_text(GL.glGetActiveUniform(prog, i)[0]).split("[")[0]
@@ -307,6 +320,7 @@ class GLBackground(QOpenGLWidget):
         self.energy.step(k)
         self.progress.step(1 - math.exp(-dt * 4.0))
         self.dir.step(1 - math.exp(-dt * 1.5))
+        self.live.step(1 - math.exp(-dt * 1.2))
         self.morph = min(1.0, self.morph + dt / 0.9)
         if self.morph >= 1.0:
             self.shape_a = self.shape_b
@@ -379,6 +393,59 @@ class GLBackground(QOpenGLWidget):
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.fbo)
         GL.glViewport(0, 0, sw, sh)
         GL.glDisable(GL.GL_BLEND)
+        px, py, pz, ps = self.pos.v
+        if self.dash:
+            GL.glUseProgram(self.p_dash)
+            u = lambda n: self._u("d", n)  # noqa: E731
+            GL.glUniform2f(u("uRes"), sw, sh)
+            GL.glUniform1f(u("uTime"), t)
+            GL.glUniform2f(u("uMouse"), *self.mouse.v)
+            GL.glUniform3f(u("uC1"), *c1)
+            GL.glUniform3f(u("uC2"), *c2)
+            GL.glUniform1i(u("uSteps"), 96 if self.quality == "high" else 64)
+            GL.glUniform1f(u("uLive"), self.live.v)
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
+        else:
+            self._scene_pass(GL, sw, sh, t, c1, c2, c3, q)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, self.tex)
+        GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
+        self._composite(GL, W, H, sw, sh, t, c1, q, dpr)
+        if self.dash:
+            self._gauges(GL, W, H, t, dpr)
+        GL.glBindVertexArray(0)
+        GL.glUseProgram(0)
+
+    def _gauges(self, GL, W, H, t, dpr) -> None:
+        gs = [g for g in self.gauges_provider()[:4] if g[2] > 2 and g[3] > 2]
+        if not gs:
+            return
+        GL.glUseProgram(self.p_cube)
+        u = lambda n: self._u("g", n)  # noqa: E731
+        rect, val, col = [], [], []
+        for x, y, w, h, level, ang, rgb in gs:
+            rect += [x * dpr, H - (y + h) * dpr, w * dpr, h * dpr]
+            val += [level, ang, 0.0, 0.0]
+            col += list(rgb)
+        n = len(gs)
+        GL.glUniform2f(u("uRes"), W, H)
+        GL.glUniform1f(u("uTime"), t)
+        GL.glUniform1i(u("uN"), n)
+        GL.glUniform4fv(u("uG"), n, (ctypes.c_float * len(rect))(*rect))
+        GL.glUniform4fv(u("uV"), n, (ctypes.c_float * len(val))(*val))
+        GL.glUniform3fv(u("uCol"), n, (ctypes.c_float * len(col))(*col))
+        x0 = int(min(rect[0::4])); y0 = int(min(rect[1::4]))
+        x1 = int(max(rect[i] + rect[i + 2] for i in range(0, len(rect), 4))) + 1
+        y1 = int(max(rect[i + 1] + rect[i + 3] for i in range(0, len(rect), 4))) + 1
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        GL.glScissor(x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+        GL.glEnable(GL.GL_BLEND)
+        GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
+        GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
+        GL.glDisable(GL.GL_BLEND)
+        GL.glDisable(GL.GL_SCISSOR_TEST)
+
+    def _scene_pass(self, GL, sw, sh, t, c1, c2, c3, q) -> None:
+        px, py, pz, ps = self.pos.v
         GL.glUseProgram(self.p_scene)
         u = lambda n: self._u("s", n)  # noqa: E731
         GL.glUniform2f(u("uRes"), sw, sh)
@@ -394,7 +461,6 @@ class GLBackground(QOpenGLWidget):
         GL.glUniform1f(u("uProgress"), self.progress.v)
         GL.glUniform1f(u("uFlash"), self.flash)
         GL.glUniform3f(u("uFlashCol"), *self.flash_col)
-        px, py, pz, ps = self.pos.v
         GL.glUniform3f(u("uObj"), px, py, pz)
         GL.glUniform1f(u("uScale"), ps * (1 + 0.04 * math.sin(t * 2.2) * self.energy.v))
         GL.glUniform1i(u("uSteps"), q["steps"])
@@ -428,9 +494,8 @@ class GLBackground(QOpenGLWidget):
         if self.particles:
             GL.glDrawArrays(GL.GL_POINTS, 0, q["particles"])
         GL.glDisable(GL.GL_BLEND)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, self.tex)
-        GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
 
+    def _composite(self, GL, W, H, sw, sh, t, c1, q, dpr) -> None:
         # 3) composite glass panels -> screen
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.defaultFramebufferObject())
         GL.glViewport(0, 0, W, H)
@@ -457,5 +522,3 @@ class GLBackground(QOpenGLWidget):
             GL.glUniform4fv(u("uRect"), n, (ctypes.c_float * len(flat))(*flat))
             GL.glUniform1fv(u("uRad"), n, (ctypes.c_float * n)(*rads))
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
-        GL.glBindVertexArray(0)
-        GL.glUseProgram(0)

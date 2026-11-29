@@ -43,7 +43,9 @@ print("[Server thread/INFO]: Preparing level \"world\"")
 print("[Server thread/INFO]: Done (3.141s)! For help, type \"help\"", flush=True)
 for line in sys.stdin:
     c = line.strip()
-    if c.startswith("gamerule "):
+    if c.startswith("gamerule ") and len(c.split()) == 2:
+        print(f"[Server thread/INFO]: Gamerule {c.split()[1]} is currently set to: true")
+    elif c.startswith("gamerule "):
         _, n, v = c.split()
         if n in ("doFireTick",):
             print("Unknown or incomplete command, see below for error")
@@ -53,8 +55,20 @@ for line in sys.stdin:
         print(f"[Server thread/INFO]: Made {c[3:]} a server operator")
     elif c.startswith("whitelist add "):
         print(f"[Server thread/INFO]: Added {c[14:]} to the whitelist")
-    elif c == "save-all":
+    elif c.startswith("save-all"):
         print("[Server thread/INFO]: Saved the game")
+    elif c == "list":
+        print("[Server thread/INFO]: There are 1 of a max of 20 players online: Steve")
+    elif c.startswith("gamerule ") is False and c.startswith("say "):
+        print(f"[Server thread/INFO]: [Server] {c[4:]}")
+    elif c in ("save-off", "save-on"):
+        print(f"[Server thread/INFO]: {'Automatic saving is now disabled' if c == 'save-off' else 'Automatic saving is now enabled'}")
+    elif c == "join":
+        print("[Server thread/INFO]: Steve joined the game")
+    elif c == "chat":
+        print("[Server thread/INFO]: <Steve> hello")
+    elif c == "warn":
+        print("[Server thread/WARN]: Can't keep up!")
     elif c == "stop":
         print("[Server thread/INFO]: Stopping the server")
         os.makedirs("world", exist_ok=True)

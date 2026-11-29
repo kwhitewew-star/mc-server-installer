@@ -38,7 +38,11 @@ def test_install(server, mc, tmp_path, fake_java, no_downloads, no_upnp):
     assert ":loop" in (tmp_path / "start.bat").read_text()
     assert stages == [0, 1, 3, 4, 5, 6, 7], logs[-15:]
     assert launch.kind in ("jar", "args")
-    assert no_upnp == [[(25565, "TCP")]]
+    assert no_upnp == [[(25565, "TCP")]]                       # the RCON port is never forwarded
+    from mcsi.core import props as P, servers
+    pr = P.read(tmp_path / "server.properties")
+    assert pr["enable-rcon"] == "true" and len(pr["rcon.password"]) == 24 and pr["rcon.port"] != "25565"
+    assert [s.folder for s in servers.load()] == [tmp_path]      # listed on the dashboard
     assert inst.forward and inst.forward.ok
 
 
@@ -48,6 +52,12 @@ def test_upnp_and_first_run_can_be_skipped(tmp_path, fake_java, no_downloads, no
     I.Installer(plan, lambda s: None, lambda v: None, lambda i, t: stages.append(i), lambda: False).execute()
     assert stages == [0, 1, 3, 4, 7]
     assert no_upnp == []
+
+
+def test_rcon_can_be_left_off(tmp_path, fake_java, no_downloads, no_upnp):
+    plan = make_plan("paper", "26.3", tmp_path, fake_java, **{"manage:rcon_auto": False, "manage:first_run": False})
+    I.Installer(plan, lambda s: None, lambda v: None, lambda i, t: None, lambda: False).execute()
+    assert "enable-rcon=false" in (tmp_path / "server.properties").read_text()
 
 
 def test_firewall_script_covers_extra_ports(tmp_path, fake_java, no_downloads, no_upnp):

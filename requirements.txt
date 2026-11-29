@@ -1,3 +1,4 @@
 PyQt6>=6.6
 PyOpenGL>=3.1
 certifi
+psutil>=5.9

@@ -81,6 +81,12 @@ class TitleBar(QWidget):
         from .widgets import label
         h.addWidget(label("MC Server Installer", "h3"))
         h.addStretch(1)
+        self.dash = Button(_("🖥  My servers"))
+        self.dash.setMinimumHeight(30)
+        self.dash.setToolTip(_("Server dashboard: start, stop and manage your servers"))
+        self.dash.clicked.connect(win.toggle_dashboard)
+        h.addWidget(self.dash)
+        h.addSpacing(4)
         self.gear = Button(_("⚙  Settings"))
         self.gear.setMinimumHeight(30)
         self.gear.setToolTip(_("App settings"))
@@ -300,7 +306,8 @@ class MainWindow(QWidget):
         outer.setSpacing(0)
         self.bar = TitleBar(self)
         outer.addWidget(self.bar)
-        body = QHBoxLayout()
+        self.wizard = QWidget()
+        body = QHBoxLayout(self.wizard)
         body.setContentsMargins(16, 6, 16, 16)
         body.setSpacing(14)
         side = Glass(radius=20)
@@ -336,7 +343,17 @@ class MainWindow(QWidget):
         nav.addWidget(self.next)
         ml.addLayout(nav)
         body.addWidget(main, 1)
-        outer.addLayout(body, 1)
+        from .dashboard import Dashboard
+        self.dashboard = Dashboard(self.st)
+        self.dashboard.install_new.connect(self.toggle_dashboard)
+        from .dashboard import DashBackdrop
+        self.dash_bg = DashBackdrop(self, animate=self.st.fx != "off")
+        self.dash_bg.hide()
+        self.dashboard.tint.connect(self._dash_tint)
+        self.views = QStackedWidget()
+        self.views.addWidget(self.wizard)
+        self.views.addWidget(self.dashboard)
+        outer.addWidget(self.views, 1)
 
         st = self.st
         self.pages: dict[str, Page] = {
@@ -369,6 +386,8 @@ class MainWindow(QWidget):
         self.settings.restart_requested.connect(self.restart_app)
         self.ports = PortGuide(self, st)
         self.pages["done"].port_guide.connect(self.ports.open_anim)
+        self.pages["done"].dashboard.connect(self._open_dashboard_for)
+        self.dashboard.port_guide.connect(self.ports.open_anim)
         self._fx_label(self.st.fx)
         self._show_gl_error()
         self.pages["server"].changed.connect(self._sync_gl)
@@ -568,6 +587,7 @@ class MainWindow(QWidget):
             self._gl_failed(msg)
             return
         self.gl.failed.connect(self._gl_failed)
+        self.gl.gauges_provider = lambda: self.dashboard.gauges() if getattr(self, "dashboard", None) else []
         self.gl.parallax = bool(self.app("parallax"))
         self.gl.particles = bool(self.app("particles"))
         self.gl.anim_on = bool(self.app("server_anim"))
@@ -587,6 +607,8 @@ class MainWindow(QWidget):
         self.bg.show()
         self.bg.timer.start(33)
         self.bg.lower()
+        if getattr(self, "views", None) is not None and getattr(self, "dash_bg", None) is not None:
+            self._sync_backdrop()
         # The failure is not saved as "off": the next launch tries 3D again (e.g. after a driver update).
         self.gl_error = msg
         self._fx_label("off", failed=True)
@@ -695,6 +717,11 @@ class MainWindow(QWidget):
         self.update()
         for g in list(Glass.registry):
             g.update()
+        if getattr(self, "views", None) is not None and self.views.currentWidget() is self.dashboard:
+            self._sync_backdrop()
+            if self.dash_bg.isVisible():        # restart (or stop) its animation with the new setting
+                self.dash_bg.hide()
+                self.dash_bg.show()
 
     def glass_rects(self):
         out = []
@@ -723,6 +750,8 @@ class MainWindow(QWidget):
     # ---- Resizing (drag the edges) ----
     def resizeEvent(self, e):
         self.bg.setGeometry(self.rect())
+        if getattr(self, "dash_bg", None) is not None:
+            self.dash_bg.setGeometry(self.rect())
         if self.gl:
             self.gl.setGeometry(self.rect())
         for ov in (getattr(self, "settings", None), getattr(self, "ports", None), getattr(self, "update_notice", None),
@@ -909,7 +938,68 @@ class MainWindow(QWidget):
         if key in self.steps:
             self.go(self.steps.index(key))
 
+    # ---- Server dashboard ----
+    def toggle_dashboard(self):
+        to_dash = self.views.currentWidget() is not self.dashboard
+        self.views.setCurrentWidget(self.dashboard if to_dash else self.wizard)
+        self.bar.dash.setText(_("＋  Install a server") if to_dash else _("🖥  My servers"))
+        if to_dash:
+            self.dashboard.refresh_list()
+        self._sync_backdrop()
+        QTimer.singleShot(0, self.update)
+
+    def _sync_backdrop(self):
+        """Dashboard: its own 3D block world with the gauge cubes (or the 2D backdrop when 3D is off)."""
+        to_dash = self.views.currentWidget() is self.dashboard
+        gl_on = self.gl is not None and self.st.fx != "off"
+        if gl_on:
+            self.gl.set_dash(to_dash)
+            self.gl.show()
+            self.gl.timer.start(16)
+            self.gl.lower()
+            self.bg.lower()
+            Glass.gl_mode = True
+            if to_dash:
+                self._dash_tint(getattr(self, "_dash_col", MUTED))
+            else:
+                self._sync_gl()
+        self.dash_bg.animate = self.st.fx != "off"
+        self.dash_bg.setGeometry(self.rect())
+        self.dash_bg.setVisible(to_dash and not gl_on)
+        if to_dash and not gl_on:
+            self.dash_bg.lower()
+            self.bg.lower()
+            Glass.gl_mode = False
+        for g in list(Glass.registry):
+            g.update()
+        self.dashboard.update()
+
+    def _dash_tint(self, col: str):
+        self._dash_col = col
+        self.dash_bg.set_tint(col)
+        if self.gl and self.views.currentWidget() is self.dashboard:
+            from .dashboard import STATE_TEXT
+            running = col == STATE_TEXT["running"][1]
+            self.gl.set_accent("#5b6b8c" if col == MUTED else col)
+            self.gl.set_live(1.0 if running else (0.5 if col != MUTED else 0.0))
+
+    def _open_dashboard_for(self, folder: str):
+        if self.views.currentWidget() is not self.dashboard:
+            self.toggle_dashboard()
+        self.dashboard.open_folder_of(folder)
+
     def closeEvent(self, e):
+        run = self.dashboard.running()
+        if run:
+            names = ", ".join(c.server.name for c in run)
+            r = QMessageBox.question(self, _("Quit"), _("These servers are running: {0}\nStop them (saving the "
+                                                         "world) and quit?").format(names))
+            if r != QMessageBox.StandardButton.Yes:
+                e.ignore()
+                return
+            self.dashboard.stop_all()
+        else:
+            self.dashboard.stop_all(0)
         ip = self.pages["install"]
         if ip.running:
             r = QMessageBox.question(self, _("Quit"), _("Installation is in progress. Cancel and quit?"))
@@ -929,6 +1019,25 @@ class MainWindow(QWidget):
         self.bg.timer.stop()
         e.accept()
         QApplication.instance().quit()
+
+
+def _keep_running_on_errors(win) -> None:
+    """An error in a button handler shows a message instead of closing the whole app
+    (PyQt quits on unhandled exceptions when no excepthook is set)."""
+    import traceback
+
+    def hook(kind, exc, tb):
+        traceback.print_exception(kind, exc, tb)
+        if issubclass(kind, KeyboardInterrupt):
+            return
+        try:
+            QMessageBox.warning(win, _("Something went wrong"),
+                                _("{0}\n\nThe app keeps running. If this happens again, please report it with "
+                                  "this message.").format(f"{kind.__name__}: {exc}"))
+        except Exception:
+            pass
+
+    sys.excepthook = hook
 
 
 def main():
@@ -953,6 +1062,7 @@ def main():
     app.setFont(QFont(font, 10))
     app.setStyleSheet(qss(font))
     w = MainWindow()
+    _keep_running_on_errors(w)
     w.show()
     shot = os.environ.get("MCSI_SCREENSHOT")      # smoke test for packaged builds: save the window and quit
     if shot:

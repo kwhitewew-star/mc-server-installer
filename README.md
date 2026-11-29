@@ -22,6 +22,12 @@ router's port and starts the server once to check that it works.
   to game rules in 1.21.9 and the snake_case game rule names of 1.21.11+.
 - **Mods & plugins** from Modrinth, filtered to your loader and version, with required dependencies added
   automatically. Local `.jar`/`.zip` files work too.
+- **Server dashboard** ("🖥 My servers"): every server you run, added automatically or by picking its start
+  script (.bat/.cmd/.sh). Start/stop/restart, live console with commands, players (OP, kick, ban, game mode,
+  whitelist and ban lists), quick actions (time, weather, difficulty, game rules, effects, items,
+  announcements), server.properties and RAM, backups with restore, mods/plugins on/off, daily restart and
+  automatic backups. Servers started outside the app are followed through their log and RCON.
+- **Command completion**: the dashboard console completes from the real command tree of the server's version (commands, players, selectors, item / block / entity ids, block states, item components, NBT). Per-version data is fetched once from [misode/mcmeta](https://github.com/misode/mcmeta).
 - **Modpacks** from **Modrinth** and **CurseForge**: search them in the app (icons, tags, downloads, last
   update, sorting) or open a `.mrpack` / CurseForge `.zip` / server pack. Version, loader and mods come from
   the pack; client-only mods are skipped. On CurseForge the author's **server pack** is used when there is one.
@@ -115,6 +121,10 @@ mcsi/
     java.py        Java detection and Temurin download
     events.py      limited-time event loaders (built-in list + events.json from the "events" release)
     update.py      new-version check
+    servers.py     dashboard: server list, server.properties, backups, mods, RAM, player lists
+    runner.py      dashboard: runs a start script, reads its console, follows a server started elsewhere
+    rcon.py        RCON client
+    modpack.py, modscan.py, cfkey.py   modpacks, client-only mod check, CurseForge key
     net.py, versions.py
   ui/          PyQt6 windows, pages and widgets
   gfx/         OpenGL background, GLSL shaders and server animations

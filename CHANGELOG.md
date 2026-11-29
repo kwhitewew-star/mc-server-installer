@@ -1,5 +1,67 @@
 # Changelog
 
+## 1.1.0
+
+The big one: a **server dashboard** ("🖥 My servers" at the top of the window).
+
+- **Your servers in one place.** Servers installed with the app are added automatically; add any other
+  server by choosing its start script (`start.bat`, `run.bat`, `.cmd` or `.sh`). Each shows whether it is
+  running and how many players are online.
+- **Start / Stop / Restart / Force stop.** The start script runs inside the app: its console appears in the
+  dashboard and commands go straight to it. Stop saves the world properly, even with `pause` or an
+  auto-restart loop at the end of the script.
+- **Servers started outside the app** (double-clicked `start.bat`) are recognised by their port: the
+  dashboard follows `logs/latest.log` and sends commands over **RCON**. New installs turn RCON on with a random
+  password (local use only; the RCON port is never opened in the firewall or router); for older servers one
+  click turns it on.
+- **3D look.** The dashboard has its own OpenGL scene: a flight over an endless block world whose glow
+  follows the server's state, seen through frosted glass panels. CPU, memory and players are real rendered
+  glass cubes that turn slowly and fill up from 0 to 100 (amber, then red when nearly full). With 3D effects
+  off, a 2D backdrop and painted cubes are used instead. Every button in the app is a 3D key that sinks
+  when pressed.
+- CPU and memory are measured in the background from the server's real Java process (also for servers
+  started outside the app, and when `java.exe` is only Oracle's small launcher).
+- Clean layout: one power button (Start ↔ Stop), ⟳ and ⋯ next to the name; four sections — **Console**,
+  **Players**, **World** and **Server management** (settings, player lists, backups, mods · plugins,
+  automation in a small side menu). Force stop, internet address, port forwarding, folders and latest.log
+  are in the ⋯ menu.
+- **Console:** live log coloured by type (errors, warnings, chat, joins), filters, search, auto-scroll,
+  command box with history (↑ ↓).
+- **Command completion like the in-game chat.** The console completes from the real command tree of the
+  server's Minecraft version (1.13 – 26.x): every command and sub-command, online players and `@a[…]`
+  selector options, every item / block / entity / effect / enchantment / attribute / sound / biome id of
+  that version, block states (`oak_stairs[facing=…]`), item components (`diamond_sword[enchantments={…}]`,
+  or `{Enchantments:[…]}` before 1.20.5), NBT keys for `/summon` and `/data` with the spelling that version
+  uses, text components, coordinates and game rules. Below the list is the syntax still expected, or the
+  word that does not fit. Tab takes a suggestion, ↑ ↓ move through them. The data of a version (~70 KB,
+  the game's own report via misode/mcmeta) is downloaded once; a recent version ships with the app for
+  offline use. A server added by its script gets its version from its own log.
+- **Players:** choose the target once (a player, everyone, or a typed name), then every action is one line
+  with its value and one button: game mode, heal (hearts), feed (hunger bars), experience (amount, levels or
+  points), give an effect (which, seconds or forever, level), remove an effect (one or all), give an item
+  (id × count), attributes, OP, kick / ban / unban with a reason. Effects, attributes and item ids are the
+  full lists of the server's version, and commands are written the way that version expects
+  (`generic.max_health` before 1.21.2, `max_health` after; `infinite` only where it exists). ↺ puts an
+  attribute back to its normal value.
+- **World:** time, weather, difficulty, announcements and server tasks in the same one-line style; **every
+  game rule of the server's version** as switches and numbers, with a search box (current values are read
+  from the server; the rule names are the ones that version uses).
+- **Player lists** (under Server management): OP, whitelist, ban and IP-ban lists (as commands while running,
+  in the files while stopped, with the right UUID for online and offline mode); whitelist on/off.
+- **Settings:** every server.properties option with the same editor as the installer, plus the keys the
+  file has that the app does not know (from mods or newer versions). Only changed keys are written; comments
+  stay. "Defaults" fills in the standard values (port, world and RCON are kept) and nothing changes until
+  you save. Also memory (RAM) for every place it is set, dashboard name, RCON.
+- Fixed: settings lists (here and in the installer) scrolled far past the last row.
+- **Backups:** back up now (saving is paused while the zip is made when the server runs), list, restore
+  (the current world is backed up first), delete, open folder; old automatic backups are pruned.
+- **Mods · plugins:** every jar with its real name, switch on/off (moved to `mods_disabled` /
+  `plugins_disabled`, never deleted), add files.
+- **Automation (while the app is open):** restart after a crash, daily restart at a set time with warnings
+  5 min / 1 min / 10 s before, automatic backups every 15 min – 12 h.
+- Quitting the app with servers running asks first and stops them cleanly.
+- The done page has **Open in dashboard**.
+
 ## 1.0.5
 
 - New: **modpacks**. A "📦 Modpacks" section on the server type step:

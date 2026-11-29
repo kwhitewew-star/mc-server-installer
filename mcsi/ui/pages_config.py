@@ -7,7 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, Qt, pyqtSignal
+from PyQt6.QtCore import QSize, QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QImage
 from PyQt6.QtWidgets import (QButtonGroup, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, QPlainTextEdit,
                              QScrollArea, QVBoxLayout, QWidget)
@@ -66,11 +66,10 @@ class Row(Glass):
         self.dot.setStyleSheet(f"color:{ACCENT}; font-size:8pt;")
         self.dot.setToolTip(_("Changed from the default"))
         top.addWidget(self.dot)
-        name = label(spec.label, "h3")
+        name = ElideLabel(spec.label, "h3")              # a long name shortens instead of widening the list
         name.setStyleSheet("font-size:10pt;")
-        top.addWidget(name)
+        top.addWidget(name, 1)
         key = (spec.rule_new or spec.rule_old) if spec.key.startswith("rule:") else spec.key
-        top.addStretch(1)
         left.addLayout(top)
         if not spec.key.startswith(("jvm:", "launch:", "manage:")):
             k = ElideLabel(key, "small")
@@ -81,6 +80,12 @@ class Row(Glass):
             left.addWidget(wrap_label(desc))
         lay.addLayout(left, 1)
         lay.addWidget(editor, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def minimumSizeHint(self):
+        # The wrapped description may shrink to one word per line, so the layout's own minimum is the height
+        # of that worst case. A scroll area adds those up and the list scrolls far past its last row;
+        # the real height comes from heightForWidth.
+        return QSize(super().minimumSizeHint().width(), 56)
 
 
 class SettingsPanel(Page):
@@ -674,6 +679,7 @@ class DonePage(Page):
     restart = pyqtSignal()
     back_to = pyqtSignal(str)
     port_guide = pyqtSignal()
+    dashboard = pyqtSignal(str)
 
     def __init__(self, st):
         super().__init__(st)
@@ -702,7 +708,9 @@ class DonePage(Page):
         il.addWidget(self.extra)
         self.root.addWidget(self.info)
         btns = QHBoxLayout()
-        self.run_btn = Button(_("▶  Start server"), "primary")
+        self.dash_btn = Button(_("🖥  Open in dashboard"), "primary")
+        self.dash_btn.clicked.connect(lambda: self.dashboard.emit(str(Path(self.st.folder).expanduser())))
+        self.run_btn = Button(_("▶  Start server"))
         self.run_btn.clicked.connect(self._run)
         self.copy_btn = Button(_("Copy address"))
         self.copy_btn.clicked.connect(self._copy)
@@ -714,7 +722,7 @@ class DonePage(Page):
         self.again.clicked.connect(self.restart.emit)
         self.retry = Button(_("Change settings"))
         self.retry.clicked.connect(lambda: self.back_to.emit("summary"))
-        for b in (self.run_btn, self.copy_btn, self.port_btn, self.open_btn, self.retry, self.again):
+        for b in (self.dash_btn, self.run_btn, self.copy_btn, self.port_btn, self.open_btn, self.retry, self.again):
             btns.addWidget(b)
         btns.addStretch(1)
         self.root.addLayout(btns)
@@ -728,12 +736,14 @@ class DonePage(Page):
         self._addr = f"{ip}:{port}" if port != 25565 else ip
         self.burst.play(ok)
         self.run_btn.setVisible(ok)
+        self.dash_btn.setVisible(ok)
         self.copy_btn.setVisible(ok)
         self.port_btn.setVisible(ok)
         self.retry.setVisible(not ok)
         from ..core import events as ev
         e = ev.find(st.event) if st.event else None
         if ok and e:
+            self.dash_btn.setVisible(False)
             self.copy_btn.setVisible(False)
             self.port_btn.setVisible(False)
             self.run_btn.setText(_("▶  Run it"))
