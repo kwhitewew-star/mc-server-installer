@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.1
+
+Polish for the dashboard.
+
+- Settings: "Defaults" moved next to "Save settings", so the search box has room again at the smallest
+  window size.
+- The header no longer jumps by a few pixels when a server starts or stops.
+- Player lists and backups sit in a card like the mod list, and an empty list says so.
+- **3D on PCs without a graphics driver.** Virtual machines, remote desktop and PCs without a proper driver
+  use Qt's built-in software OpenGL, which only understands an older shader language (GLSL 1.30), so the app
+  always fell back to 2D there. The shaders now switch to that language when needed, and the 3D background
+  and cubes work (slower, so "Normal" 3D quality is a good idea).
+- 3D errors now record which OpenGL driver and version were in use (in `gl_error.log`), to tell a driver
+  problem from a bug.
+- Inside: the dashboard code is split into one file per tab (`mcsi/ui/dashboard/`), and release builds reuse
+  downloaded packages, so they finish sooner.
+
 ## 1.1.0
 
 The big one: a **server dashboard** ("🖥 My servers" at the top of the window).

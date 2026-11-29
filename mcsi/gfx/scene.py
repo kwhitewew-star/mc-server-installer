@@ -6,6 +6,7 @@ from ..i18n import _
 import colorsys
 import ctypes
 import math
+import re
 import sys
 import time
 import traceback
@@ -92,6 +93,12 @@ STEP_POS = {"welcome": (1.3, -0.05, 0.0, 1.2), "install": (0.55, 0.05, 0.0, 1.05
 DEFAULT_POS = (1.65, 0.05, 0.4, 1.0)
 
 
+def glsl_version(text: str) -> tuple:
+    """'1.30 Mesa ...' / '4.60 NVIDIA' -> (1, 30) / (4, 60). Unknown -> (9, 99), i.e. assume new."""
+    m = re.match(r"\s*(?:OpenGL ES GLSL ES )?(\d+)\.(\d+)", text or "")
+    return (int(m.group(1)), int(m.group(2))) if m else (9, 99)
+
+
 def set_default_format() -> None:
     f = QSurfaceFormat()
     f.setVersion(3, 3)
@@ -134,6 +141,7 @@ class GLBackground(QOpenGLWidget):
         self.quality = quality if quality in QUALITY else "high"
         self.ok = False
         self.dead = False
+        self.glsl_old = False
         self.t0 = time.perf_counter()
         self.last = self.t0
         self.spin = 0.0
@@ -236,7 +244,14 @@ class GLBackground(QOpenGLWidget):
 
     # ---------------------------------------------------------------- GL
     def _fail(self, where: str) -> None:
-        msg = f"{where} (OpenGL DLL: {getattr(self, 'gl_dll', '') or 'default'}): {traceback.format_exc()}"
+        info = ""
+        try:                                        # which OpenGL it was: tells a driver problem from a code one
+            from OpenGL import GL
+            info = " | " + " / ".join(gl_text(GL.glGetString(k)) for k in (GL.GL_RENDERER, GL.GL_VERSION,
+                                                                          GL.GL_SHADING_LANGUAGE_VERSION))
+        except Exception:                           # noqa: BLE001 - no context or no functions at all
+            pass
+        msg = f"{where} (OpenGL DLL: {getattr(self, 'gl_dll', '') or 'default'}{info}): {traceback.format_exc()}"
         self.dead = True
         self.timer.stop()
         try:
@@ -250,6 +265,8 @@ class GLBackground(QOpenGLWidget):
         from OpenGL import GL
         prog = GL.glCreateProgram()
         for src, kind in ((vs, GL.GL_VERTEX_SHADER), (fs, GL.GL_FRAGMENT_SHADER)):
+            if self.glsl_old:                       # same shaders, older language line (see glsl_version)
+                src = src.replace("#version 330 core", "#version 130", 1)
             sh = GL.glCreateShader(kind)
             GL.glShaderSource(sh, src)
             GL.glCompileShader(sh)
@@ -266,6 +283,9 @@ class GLBackground(QOpenGLWidget):
             self.gl_dll = use_qt_opengl_dll()
             from OpenGL import GL
             self.GL = GL
+            # Old software OpenGL (Qt's own opengl32sw.dll: VMs, remote desktop, PCs without a graphics
+            # driver) offers GLSL 1.30 at most. The shaders use nothing newer, so they run there too.
+            self.glsl_old = glsl_version(gl_text(GL.glGetString(GL.GL_SHADING_LANGUAGE_VERSION))) < (3, 30)
             self.vao = GL.glGenVertexArrays(1)
             GL.glBindVertexArray(self.vao)
             self.p_scene = self._compile(FULLSCREEN_VS, SCENE_FS)

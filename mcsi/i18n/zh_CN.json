@@ -1196,5 +1196,7 @@
  "Search game rules": "搜索游戏规则",
  "commands of {0}": "使用 {0} 的命令",
  "Default values filled in (port, world and RCON are kept). Press “Save settings” to apply them.": "已填入默认值 (端口、世界和 RCON 保持不变)。点击“保存设置”后生效。",
- "“{0}” does not fit here": "“{0}”不能出现在这里"
+ "“{0}” does not fit here": "“{0}”不能出现在这里",
+ "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "填入默认值 (端口、世界和 RCON 保持不变)。保存之前不会有任何改变。",
+ "Nobody on this list yet.": "此列表中还没有人。"
 }

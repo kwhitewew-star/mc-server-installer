@@ -1196,5 +1196,7 @@
  "Search game rules": "ゲームルールを検索",
  "commands of {0}": "{0} のコマンドを使用",
  "Default values filled in (port, world and RCON are kept). Press “Save settings” to apply them.": "既定値を入力しました (ポート、ワールド、RCON はそのまま)。「設定を保存」を押すと適用されます。",
- "“{0}” does not fit here": "「{0}」はここに入力できません"
+ "“{0}” does not fit here": "「{0}」はここに入力できません",
+ "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "既定値を入力します (ポート、ワールド、RCON はそのまま)。保存するまで何も変わりません。",
+ "Nobody on this list yet.": "このリストにはまだ誰もいません。"
 }

@@ -1196,5 +1196,7 @@
  "Search game rules": "게임 규칙 검색",
  "commands of {0}": "{0} 명령어 기준",
  "Default values filled in (port, world and RCON are kept). Press “Save settings” to apply them.": "기본값을 채웠어요 (포트, 월드, RCON은 그대로). “설정 저장”을 눌러야 적용돼요.",
- "“{0}” does not fit here": "“{0}”은(는) 여기에 올 수 없어요"
+ "“{0}” does not fit here": "“{0}”은(는) 여기에 올 수 없어요",
+ "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "기본값을 채워요 (포트, 월드, RCON은 그대로). 저장하기 전에는 아무것도 바뀌지 않아요.",
+ "Nobody on this list yet.": "아직 이 목록에 아무도 없어요."
 }

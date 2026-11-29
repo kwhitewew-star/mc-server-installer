@@ -1196,5 +1196,7 @@
  "Search game rules": "Buscar reglas de juego",
  "commands of {0}": "comandos de {0}",
  "Default values filled in (port, world and RCON are kept). Press “Save settings” to apply them.": "Valores predeterminados rellenados (se conservan puerto, mundo y RCON). Pulsa «Guardar ajustes» para aplicarlos.",
- "“{0}” does not fit here": "«{0}» no encaja aquí"
+ "“{0}” does not fit here": "«{0}» no encaja aquí",
+ "Fill in the standard values (port, world and RCON are kept). Nothing changes until you save.": "Rellena los valores predeterminados (se conservan puerto, mundo y RCON). Nada cambia hasta que guardes.",
+ "Nobody on this list yet.": "Todavía no hay nadie en esta lista."
 }
