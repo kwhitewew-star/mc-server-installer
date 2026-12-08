@@ -82,11 +82,12 @@ def write_scripts(inst, launch: B.BLaunch, jvm: list[str]) -> None:
 def write_backup(inst) -> None:
     v = inst.plan.values
     keep = int(v.get("manage:backup_keep", 10))
-    world = "world" if B.family_of(inst.plan.server) == "dragonfly" else "worlds"
+    world = "world" if B.family_of(inst.plan.server) == "dragonfly" else \
+        "bedrock_server/worlds" if inst.plan.server == "bdsx" else "worlds"
     ps = ["$ErrorActionPreference = 'Stop'", "Set-Location $PSScriptRoot",
           f"if (-not (Test-Path '{world}')) {{ Write-Host 'No world folder yet.'; exit 1 }}",
           "New-Item -ItemType Directory -Force backups | Out-Null",
-          f"$name = 'backups/{world}_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.zip'",
+          f"$name = 'backups/{world.rsplit('/', 1)[-1]}_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.zip'",
           "Write-Host 'Tip: stop the server before backing up (or use the dashboard, it pauses saving).'",
           f"Compress-Archive -Path '{world}' -DestinationPath $name -CompressionLevel Optimal",
           "Write-Host \"Saved $name\"",
@@ -98,7 +99,7 @@ def write_backup(inst) -> None:
         b'pause\r\n')
     sh = ("#!/usr/bin/env bash\ncd \"$(dirname \"$0\")\" || exit 1\nmkdir -p backups\n"
           f"[ -d '{world}' ] || {{ echo 'No world folder yet.'; exit 1; }}\n"
-          f"tar -czf \"backups/{world}_$(date +%Y%m%d_%H%M%S).tar.gz\" '{world}' && echo saved\n"
+          f"tar -czf \"backups/{world.rsplit('/', 1)[-1]}_$(date +%Y%m%d_%H%M%S).tar.gz\" '{world}' && echo saved\n"
           f"ls -1t backups/*.tar.gz | tail -n +{keep + 1} | xargs -r rm --\n")
     bp = inst.folder / "backup.sh"
     bp.write_text(sh, encoding="utf-8")
@@ -135,7 +136,7 @@ def first_run(inst, launch: B.BLaunch, jvm: list[str], timeout: float = 1200) ->
         cmd[0] = str(inst.folder / cmd[0])
     env = dict(os.environ)
     for k, x in launch.env.items():
-        env[k] = str(inst.folder) if x == "." else x
+        env[k] = str(inst.folder) if x == "." else os.path.expandvars(x)      # "%PATH%" in BDSX's PATH
     inst.log("$ " + " ".join(cmd))
     proc = inst._proc = subprocess.Popen(
         cmd, cwd=str(inst.folder), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

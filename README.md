@@ -1,5 +1,7 @@
 # MC Server Installer
 
+> **The developer is Korean.** (개발자는 한국인입니다.)
+
 **English** · [한국어](README.ko.md)
 
 A step-by-step desktop installer for Minecraft Java Edition and Bedrock Edition servers. You pick a server type and a version,
@@ -12,15 +14,20 @@ router's port and starts the server once to check that it works.
 
 ## Features
 
-- **16 server types**: Vanilla, Paper, Purpur, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
-  Forge, NeoForge · hybrids Mohist, Youer, Arclight, Banner.
-  Version and build lists come live from each project's official API (Mojang, PaperMC Fill v3, Purpur,
-  Fabric/Quilt meta, Forge/NeoForge Maven, MohistMC, GitHub releases).
-- **7 Bedrock Edition server types** (players on phones, consoles and Windows; pick Java or Bedrock on the start page): Mojang's official
+- **26 Java Edition server types**: Vanilla, Paper, Purpur, Pufferfish, Gale, Leaves, Kindling, Spigot, Bukkit ·
+  Folia and its forks Luminol, Canvas, Tessera, EtheriumMC, plus FoliaForAll and UniversalFolia (Folia with a Java
+  agent that lets most Paper plugins load) · Fabric, Quilt, Legacy Fabric, Babric, Forge, NeoForge · hybrids
+  Mohist, Youer, Arclight, Banner.
+  Version and build lists come live from each project's official API (Mojang, PaperMC Fill v3, Purpur, Leaves,
+  CanvasMC, Fabric/Quilt meta, Forge/NeoForge Maven, MohistMC, Pufferfish Jenkins, Modrinth, GitHub releases),
+  and every download is checked against the checksum its project publishes.
+- **9 Bedrock Edition server types** (players on phones, consoles and Windows; pick Java or Bedrock on the start page): Mojang's official
   **Bedrock Dedicated Server**, **LeviLamina** (BDS + mod loader, through its `lip` package manager; Windows),
+  **LiteLoaderBDS** (LeviLamina's predecessor, on the old BDS 1.20 it was built for; Windows), **BDSX** (BDS +
+  JavaScript/TypeScript plugins with a portable Node.js; Windows),
   **Endstone** (BDS + Python/C++ plugins, in its own Python made by `uv`), **PocketMine-MP** (with
   PocketMine's own PHP), **PowerNukkitX** and **Nukkit-MOT** (Java), and **Dragonfly** (Go: the app builds
-  a small server program with it, console included). Whatever a type needs (PHP, Python, Go, lip) is
+  a small server program with it, console included). Whatever a type needs (PHP, Python, Go, Node.js, lip) is
   downloaded for it; nothing is installed system-wide. One Bedrock settings page is written to each type's
   own file (`server.properties`, `pnx.yml`, `config.toml`), UDP ports are opened in the router and firewall,
   and the dashboard knows each type's console, player lists, game rules, plugins and worlds.

@@ -465,6 +465,11 @@ class SummaryPage(Page):
                        "few minutes."))
         if be.key == "levilamina":
             w.append(_("LeviLamina is installed with lip, which downloads the matching Bedrock server by itself."))
+        if be.key == "liteloaderbds":
+            w.append(_("LiteLoaderBDS runs on an old Bedrock server: players need the same game version to join."))
+        if be.key == "bdsx":
+            w.append(_("BDSX downloads Node.js (about 30 MB) and its own Bedrock server; the first install takes "
+                       "a few minutes."))
         if not st.values.get("be:online-mode", True):
             w.append(_("Xbox sign-in is off. Others can join with your name, so an allow list is recommended."))
         if st.values.get("be:allow-list") and not split_names(st.values.get("manage:whitelist", "")) and \

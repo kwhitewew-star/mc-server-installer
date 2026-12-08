@@ -6,7 +6,10 @@ ANIM_ID = {"vanilla": 1, "paper": 2, "purpur": 3, "folia": 4, "spigot": 5, "bukk
            "banner": 15, "legacyfabric": 7,
            # Bedrock Edition servers
            "bds": 16, "levilamina": 17, "endstone": 18, "pocketmine": 19, "powernukkitx": 20, "nukkitmot": 21,
-           "dragonfly": 22,
+           "dragonfly": 22, "pufferfish": 23,
+           # Paper / Folia forks and two more Bedrock loaders (2.1.0)
+           "gale": 40, "leaves": 41, "luminol": 42, "canvas": 43, "tessera": 44, "etheriummc": 45, "kindling": 46,
+           "foliaforall": 47, "universalfolia": 48, "liteloaderbds": 49, "bdsx": 50,
            # limited-time event loaders (core/events.py)
            "ev_halloween": 30, "ev_christmas": 31, "ev_newyear": 32, "ev_valentine": 33, "ev_aprilfools": 34}
 ANIM_DUR = {"paper": 2.1, "ev_halloween": 4.6, "ev_christmas": 5.0, "ev_newyear": 5.0, "ev_valentine": 4.4,
@@ -28,6 +31,15 @@ ANIM_BURST = {
     "pocketmine": (0.5, (0.35, -0.15, 0.0)),
     "powernukkitx": (0.6, (0.0, 0.0, 0.0)),
     "nukkitmot": (0.55, (0.0, 0.85, 0.0)),
+    "pufferfish": (0.42, (0.0, 0.0, 0.0)),
+    "leaves": (0.24, (0.0, -0.9, 0.0)),
+    "luminol": (0.42, (0.0, 0.0, 0.0)),
+    "tessera": (0.72, (0.0, 0.0, 0.0)),
+    "etheriummc": (0.5, (0.0, 0.0, 0.0)),
+    "kindling": (0.45, (0.0, -0.5, 0.0)),
+    "foliaforall": (0.62, (0.0, 0.0, 0.0)),
+    "liteloaderbds": (0.7, (0.0, -0.25, 0.0)),
+    "bdsx": (0.7, (0.0, -0.2, 0.0)),
     # several bursts: a list of (time, offset)
     "ev_halloween": (0.62, (0.0, 0.0, 0.0)),
     "ev_christmas": (0.8, (0.0, 1.05, 0.0)),
@@ -699,6 +711,259 @@ vec2 mapAnimLocal(vec3 q) {
             float wd = sdEllipsoid(w - vec3(0.0, 0.0, 0.55), vec3(0.16, 0.014, 0.5)) * sh;
             if (wd < r.x) { r = vec2(wd, 72.0); gL = w; }
         }
+    } else if (uAnim == 23) {                           // Pufferfish: swims in, puffs up into a spiky ball, deflates
+        float sh = smoothstep(0.0, 0.08, t) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float k = easeOut(seg(t, 0.0, 0.35));
+        vec3 c = mix(vec3(-3.2, 0.5, 0.6), vec3(0.0), k) + vec3(0.0, sin(uTime * 2.0) * 0.08, 0.0);
+        vec3 l = (q - c) / sh;
+        if (length(l) > 2.0) return vec2((length(l) - 1.8) * sh, 0.0);
+        float puff = easeOutBack(seg(t, 0.36, 0.48)) * (1.0 - easeOut(seg(t, 0.72, 0.86)));
+        l.xz *= rot(mix(0.7, -0.45, k) + puff * 0.4);
+        vec3 rad = mix(vec3(0.58, 0.38, 0.4), vec3(0.78), puff);
+        float body = sdEllipsoid(l, rad);
+        vec3 n = normalize(l + vec3(1e-4));
+        float th = atan(n.z, n.x), ph = acos(clamp(n.y, -1.0, 1.0));
+        float sp = pow(abs(sin(th * 5.0) * sin(ph * 6.0)), 8.0) * smoothstep(0.2, 0.6, sin(ph));
+        body = (body - puff * 0.3 * sp) * 0.6;
+        r = vec2(body * sh, 73.0); gL = l; gK = puff;
+        float fs = 1.0 - puff * 0.6;                    // fins fold in while puffed
+        vec3 tl = l - vec3(-rad.x - 0.12 * fs, 0.0, 0.0);
+        tl.xy *= rot(sin(uTime * 9.0) * 0.25);
+        float tail = sdBox(tl, vec3(0.13 * fs, 0.22 * fs, 0.02)) - 0.02;
+        vec3 fl = l - vec3(0.1, -0.05, 0.0);
+        fl.z = abs(fl.z) - rad.z;
+        fl.xz *= rot(0.5 + sin(uTime * 12.0) * 0.3);
+        float fins = sdBox(fl, vec3(0.1 * fs, 0.08 * fs, 0.015)) - 0.01;
+        float fd = min(tail, fins);
+        if (fd * sh < r.x) { r = vec2(fd * sh, 75.0); gL = l; }
+        vec3 el = l - vec3(rad.x * 0.62, rad.y * 0.35, 0.0);
+        el.z = abs(el.z) - rad.z * 0.62;
+        float eye = length(el) - 0.075;
+        if (eye * sh < r.x) { r = vec2(eye * sh, 74.0); gL = el; }
+    } else if (uAnim == 40) {                           // Gale: gusts of wind sweep past and spin a pinwheel
+        float sh = easeOutBack(seg(t, 0.0, 0.2)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = q / sh;
+        float spin = t * 3.0 + 18.0 * seg(t, 0.25, 0.9) * seg(t, 0.25, 0.9);
+        float stick = sdCapsule(l, vec3(0.0, -1.5, -0.05), vec3(0.0, 0.0, -0.05), 0.045);
+        r = vec2(stick * sh, 44.0); gL = l;
+        vec3 w = l;
+        w.xy *= rot(spin);
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            vec3 b = w;
+            b.xy *= rot(fi * 1.5708);
+            b -= vec3(0.32, 0.18, 0.0);
+            b.xz *= rot(0.35);
+            float d = (sdBox(b, vec3(0.32, 0.17, 0.012)) - 0.01) * sh;
+            if (d < r.x) { r = vec2(d, 81.0); gL = b; gK = fi; }
+        }
+        float hub = (length(l - vec3(0.0, 0.0, 0.04)) - 0.08) * sh;
+        if (hub < r.x) { r = vec2(hub, 5.0); gL = l; }
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float k = seg(t, 0.12 + fi * 0.09, 0.55 + fi * 0.09);
+            if (k <= 0.0 || k >= 1.0) continue;
+            float x = mix(-3.8, 3.8, k);
+            vec3 c = vec3(x, -0.9 + fi * 0.62 + sin(k * 7.0 + fi) * 0.2, 0.35 - fi * 0.25);
+            vec3 a = c - vec3(1.1, sin(k * 7.0 + fi - 0.6) * 0.2, 0.0);
+            float d = sdCapsule(q, a, c, 0.035 * sin(k * 3.1416));
+            if (d < r.x) { r = vec2(d, 80.0); gK = k; }
+        }
+    } else if (uAnim == 41) {                           // Leaves: a leaves block drops, leaves flutter off it
+        float s = 1.0 - seg(t, 0.9, 1.0);
+        if (s < 0.01) return r;
+        float y = bounceH(t * 2.6, 3.4) - 0.45;
+        vec3 l = q - vec3(0.0, y, 0.0);
+        l.xz *= rot(0.65 + (1.0 - seg(t, 0.0, 0.3)) * 2.0);
+        l.yz *= rot(0.2);
+        l /= s;
+        r = vec2((sdBox(l, vec3(0.5)) - 0.02) * s, 82.0); gL = l;
+        for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float k = seg(t, 0.22 + fi * 0.02, 0.85);
+            if (k <= 0.0) continue;
+            float a = fi * 1.047 + k * 2.0;
+            vec3 c = vec3(cos(a) * (0.6 + k * 1.6), -0.2 + k * 1.2 - k * k * 2.2 + sin(k * 10.0 + fi) * 0.1,
+                          sin(a) * (0.6 + k * 1.2));
+            vec3 f = q - c;
+            f.xz *= rot(a + k * 6.0);
+            f.xy *= rot(sin(k * 12.0 + fi) * 0.7);
+            float d = sdEllipsoid(f, vec3(0.2, 0.02, 0.11)) * s;
+            if (d < r.x) { r = vec2(d, 4.0); gL = f; }
+        }
+    } else if (uAnim == 42) {                           // Luminol: a lantern swings down and lights up
+        float sh = smoothstep(0.0, 0.1, t) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float drop = easeOut(seg(t, 0.0, 0.35));
+        float sw = sin(t * 14.0) * 0.5 * (1.0 - seg(t, 0.1, 0.8));
+        vec3 piv = vec3(0.0, mix(4.2, 1.6, drop), 0.0);
+        vec3 l = q - piv;
+        l.xy *= rot(sw);
+        l += vec3(0.0, 1.55, 0.0);
+        l.xz *= rot(t * 2.0 + 0.5);
+        l /= sh;
+        float chain = sdCapsule(l, vec3(0.0, 0.55, 0.0), vec3(0.0, 1.55, 0.0), 0.025);
+        float cap = sdBox(l - vec3(0.0, 0.47, 0.0), vec3(0.3, 0.07, 0.3)) - 0.02;
+        float base = sdBox(l + vec3(0.0, 0.45, 0.0), vec3(0.32, 0.06, 0.32)) - 0.02;
+        vec3 a = abs(l);
+        float bars = min(length(a.xz - vec2(0.28)) - 0.035, 1e3);
+        bars = max(bars, a.y - 0.45);
+        float frame = min(min(chain, cap), min(base, bars));
+        r = vec2(frame * sh, 83.0); gL = l;
+        float core = (sdBox(l, vec3(0.22, 0.36, 0.22)) - 0.03) * sh;
+        if (core < r.x) { r = vec2(core, 84.0); gL = l; gK = seg(t, 0.3, 0.5); }
+    } else if (uAnim == 43) {                           // Canvas: a canvas turns around and gets painted
+        float sh = easeOutBack(seg(t, 0.0, 0.22)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = q / sh;
+        l.xz *= rot(mix(3.1, 0.35, easeOut(seg(t, 0.0, 0.3))));
+        l.yz *= rot(-0.12);
+        float board = sdBox(l, vec3(1.15, 0.8, 0.03)) - 0.01;
+        float frame = max(sdBox(l, vec3(1.2, 0.85, 0.05)), -sdBox(l, vec3(1.12, 0.77, 0.2))) - 0.005;
+        float legs = min(sdCapsule(l, vec3(-0.6, -0.85, 0.08), vec3(-0.85, -1.7, 0.25), 0.035),
+                         sdCapsule(l, vec3(0.6, -0.85, 0.08), vec3(0.85, -1.7, 0.25), 0.035));
+        float p = seg(t, 0.3, 0.82);
+        r = vec2(board * sh, 85.0); gL = l; gK = p;
+        if (min(frame, legs) * sh < r.x) { r = vec2(min(frame, legs) * sh, 44.0); gL = l; }
+        float bx = mix(-1.0, 1.0, fract(p * 3.0)), by = 0.55 - floor(min(p * 3.0, 2.999)) * 0.5;
+        vec3 tip = vec3(bx, by, -0.08);
+        float brush = sdCapsule(l, tip + vec3(0.25, 0.3, -0.35), tip + vec3(0.04, 0.04, -0.06), 0.035);
+        float bristle = sdCapsule(l, tip + vec3(0.04, 0.04, -0.06), tip, 0.03);
+        float bs = step(0.001, p) * step(p, 0.999);
+        if (bs > 0.5) {
+            if (brush * sh < r.x) { r = vec2(brush * sh, 44.0); gL = l; }
+            if (bristle * sh < r.x) { r = vec2(bristle * sh, 86.0); gL = l; gK = p; }
+        }
+    } else if (uAnim == 44) {                           // Tessera: mosaic tiles fly in and set into a panel
+        float sh = 1.0 - seg(t, 0.9, 1.0);
+        if (sh < 0.01) return r;
+        vec3 l = q;
+        l.xz *= rot(0.45 + 0.3 * sin(t * 2.0));
+        l.yz *= rot(-0.15);
+        for (int i = 0; i < 9; i++) {
+            float fi = float(i);
+            float gx = mod(fi, 3.0) - 1.0, gy = floor(fi / 3.0) - 1.0;
+            float k = easeOutBack(seg(t, 0.04 + h1(fi, 2.0) * 0.3, 0.42 + h1(fi, 2.0) * 0.3));
+            vec3 from = vec3((h1(fi, 5.0) - 0.5) * 7.0, (h1(fi, 7.0) - 0.5) * 5.0, -2.5 - h1(fi, 9.0) * 2.0);
+            vec3 c = mix(from, vec3(gx * 0.62, gy * 0.62, 0.0), k);
+            vec3 b = l - c;
+            b.xy *= rot((1.0 - k) * 6.0 * (h1(fi, 3.0) - 0.5));
+            b.yz *= rot((1.0 - k) * 4.0);
+            float d = (sdBox(b / sh, vec3(0.28, 0.28, 0.06)) - 0.02) * sh;
+            if (d < r.x) { r = vec2(d, 87.0); gL = b; gK = fi; }
+        }
+    } else if (uAnim == 45) {                           // EtheriumMC: an ether crystal rises inside two rings
+        float sh = easeOutBack(seg(t, 0.0, 0.25)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float y = mix(-2.2, 0.0, easeOut(seg(t, 0.0, 0.35))) + 0.08 * sin(uTime * 2.4);
+        vec3 l = (q - vec3(0.0, y, 0.0)) / sh;
+        vec3 c = l;
+        c.xz *= rot(t * 6.0);
+        vec3 a = abs(c);
+        float oct = (a.x + a.y * 0.62 + a.z - 0.62) * 0.55;
+        r = vec2(oct * sh, 88.0); gL = c;
+        for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            vec3 g = l;
+            g.xy *= rot(0.5 + fi * 1.2 + t * (2.0 + fi));
+            g.yz *= rot(0.9 - fi * 0.5);
+            float k = easeOutBack(seg(t, 0.15 + fi * 0.1, 0.5 + fi * 0.1));
+            float ring = length(vec2(length(g.xz) - 1.0 * k, g.y)) - 0.035;
+            if (k > 0.01 && ring * sh < r.x) { r = vec2(ring * sh, 89.0); gL = g; }
+        }
+    } else if (uAnim == 46) {                           // Kindling: sticks stack up and catch fire
+        float sh = 1.0 - seg(t, 0.9, 1.0);
+        if (sh < 0.01) return r;
+        vec3 l = (q - vec3(0.0, -0.6, 0.0)) / sh;
+        l.xz *= rot(0.5 + t * 0.6);
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float k = easeOut(seg(t, fi * 0.08, 0.25 + fi * 0.08));
+            float a = fi * 1.5708 + 0.4;
+            vec3 top = vec3(0.0, 0.75, 0.0);
+            vec3 foot = vec3(cos(a) * 0.75, -0.55, sin(a) * 0.75) + vec3(0.0, (1.0 - k) * 3.5, 0.0);
+            float d = sdCapsule(l, foot, mix(foot, top, k), 0.08) * sh;
+            if (k > 0.01 && d < r.x) { r = vec2(d, 44.0); gL = l * 3.0; }
+        }
+        float f = easeOutBack(seg(t, 0.38, 0.6)) * (1.0 - seg(t, 0.85, 0.95));
+        if (f > 0.01) {
+            vec3 fl = l - vec3(0.0, -0.1, 0.0);
+            float wob = sin(uTime * 13.0 + fl.y * 6.0) * 0.06;
+            fl.x += wob;
+            float fy = fl.y / max(f, 0.05);
+            float rad = 0.42 * f * (1.0 - smoothstep(-0.2, 1.4, fy)) * smoothstep(-0.65, -0.1, fy);
+            float d = (length(vec2(length(fl.xz) - 0.0, 0.0)) - rad) * 0.6;
+            d = max(d, abs(fl.y - 0.55 * f) - 0.95 * f);
+            if (d * sh < r.x) { r = vec2(d * sh, 90.0); gL = fl; gK = clamp(fy, 0.0, 1.0); }
+        }
+    } else if (uAnim == 47 || uAnim == 48) {            // FoliaForAll: plugin cubes join a leaf / UniversalFolia: a globe with a leaf
+        float sh = easeOutBack(seg(t, 0.0, 0.22)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = q / sh;
+        if (uAnim == 48) {
+            vec3 g = l;
+            g.xz *= rot(t * 3.0);
+            g.xy *= rot(0.4);
+            r = vec2((length(g) - 0.75) * sh, 92.0); gL = g;
+            float k = seg(t, 0.15, 0.85);
+            float a = k * 9.0;
+            vec3 lf = l - vec3(cos(a) * 1.25, sin(a * 0.5) * 0.4, sin(a) * 1.25);
+            lf.xz *= rot(-a);
+            lf.xy *= rot(0.5 * sin(a * 2.0));
+            float d = sdEllipsoid(lf, vec3(0.3, 0.025, 0.15)) * sh;
+            if (d < r.x) { r = vec2(d, 4.0); gL = lf; }
+        } else {
+            vec3 lf = l;
+            lf.xz *= rot(t * 2.5);
+            lf.xy *= rot(0.35);
+            r = vec2(sdEllipsoid(lf, vec3(0.62, 0.035, 0.32)) * sh, 4.0); gL = lf;
+            for (int i = 0; i < 4; i++) {
+                float fi = float(i);
+                float k = easeOut(seg(t, 0.1 + fi * 0.08, 0.5 + fi * 0.08));
+                float a = fi * 1.5708 + (1.0 - k) * 5.0 + t * 2.5;
+                float rr = mix(2.6, 0.95, k);
+                vec3 c = l - vec3(cos(a) * rr, (1.0 - k) * (fi - 1.5) * 0.9 + sin(a) * 0.45, sin(a) * rr);
+                c.xz *= rot(a);
+                c.xy *= rot((1.0 - k) * 4.0);
+                float d = (sdBox(c, vec3(0.22)) - 0.02) * sh;
+                if (d < r.x) { r = vec2(d, 91.0); gL = c; gK = fi; }
+            }
+        }
+    } else if (uAnim == 49 || uAnim == 50) {            // LiteLoaderBDS: a feather lands on bedrock / BDSX: a node hexagon docks on it
+        float s = 1.0 - seg(t, 0.9, 1.0);
+        if (s < 0.01) return r;
+        float bp = easeOutBack(seg(t, 0.0, 0.2));
+        vec3 b = (q - vec3(0.0, -0.75, 0.0));
+        b.xz *= rot(0.6);
+        b.yz *= rot(0.2);
+        b /= max(bp * s, 0.01);
+        r = vec2((sdBox(b, vec3(0.45)) - 0.02) * bp * s, 60.0); gL = b;
+        float k = seg(t, 0.12, 0.7);
+        if (uAnim == 49) {
+            vec3 c = vec3(sin(k * 9.0) * 1.2 * (1.0 - k), mix(3.2, -0.12, easeOut(k)), cos(k * 7.0) * 0.4 * (1.0 - k));
+            vec3 f = q - c;
+            f.xy *= rot(-0.5 + sin(k * 9.0) * 0.6 * (1.0 - k));
+            f.xz *= rot(0.35 * sin(k * 6.0));
+            f /= s;
+            float vane = sdEllipsoid(f - vec3(0.12, 0.0, 0.0), vec3(0.62, 0.17, 0.025));
+            float spine = sdCapsule(f, vec3(-0.65, 0.0, 0.0), vec3(0.72, 0.0, 0.0), 0.022);
+            r.x = min(r.x, 1e3);
+            if (vane * s < r.x) { r = vec2(vane * s, 93.0); gL = f; }
+            if (spine * s < r.x) { r = vec2(spine * s, 5.0); gL = f; }
+        } else {
+            float ke = easeOut(k);
+            float a = (1.0 - ke) * 7.0;
+            vec3 c = vec3(cos(a) * 2.0 * (1.0 - ke), mix(2.6, 0.12, ke) + 0.04 * sin(uTime * 3.0), sin(a) * 2.0 * (1.0 - ke));
+            vec3 h = q - c;
+            h.xz *= rot(t * 4.0);
+            h.yz *= rot(1.5708 * ke);
+            h /= s;
+            vec3 ha = abs(h);
+            float hex = max(max(ha.x * 0.866 + ha.z * 0.5, ha.z) - 0.34, ha.y - 0.1) - 0.02;
+            if (hex * s < r.x) { r = vec2(hex * s, 94.0); gL = h; }
+        }
     }
     return r;
 }
@@ -885,6 +1150,19 @@ vec3 bedrockTex(vec3 l, float h) {
     return mix(c, vec3(0.24), 0.35 * n2) * (face == 3 ? 0.7 : 1.0);
 }
 
+vec3 pufferMat(float m, vec3 l, out float metal, out float emis) {
+    metal = 0.0; emis = 0.0;
+    if (m < 73.5) {                                     // body: yellow, spotted back, pale belly
+        vec3 c = vec3(0.98, 0.78, 0.22);
+        float spot = step(0.78, h1(floor(l.x * 9.0) + floor(l.z * 9.0) * 13.0, floor(l.y * 9.0)));
+        c = mix(c, vec3(0.62, 0.45, 0.16), spot * step(0.0, l.y));
+        c = mix(c, vec3(0.97, 0.93, 0.8), smoothstep(0.0, -0.2, l.y));
+        return c;
+    }
+    if (m < 74.5) { metal = 0.9; return vec3(0.02); }  // eyes
+    return vec3(1.0, 0.55, 0.2);                        // fins
+}
+
 vec3 bedrockMat(float m, vec3 l, out float metal, out float emis) {
     metal = 0.0; emis = 0.0; gCloth = 0.0;
     if (m < 60.5) return bedrockTex(l, 0.52);
@@ -932,8 +1210,64 @@ vec3 bedrockMat(float m, vec3 l, out float metal, out float emis) {
         metal = 0.7;
         return mix(vec3(0.08, 0.55, 0.6), vec3(0.04, 0.25, 0.3), step(0.6, fract(l.x * 7.0)));
     }
+    if (m > 72.5) return pufferMat(m, l, metal, emis);
     emis = 0.35; metal = 0.5;                           // wings: pale, iridescent
     return mix(vec3(0.75, 0.9, 1.0), vec3(0.9, 0.75, 1.0), 0.5 + 0.5 * sin(l.z * 9.0 + l.x * 7.0));
+}
+
+vec3 forkMat(float m, vec3 l, out float metal, out float emis) {
+    metal = 0.0; emis = 0.0;
+    if (m < 80.5) { emis = 1.6 * sin(gK * 3.1416); return vec3(0.75, 0.92, 1.0); }          // Gale: wind streaks
+    if (m < 81.5) {                                     // pinwheel blades
+        vec3 c = gK < 0.5 ? vec3(0.38, 0.62, 1.0) : gK < 1.5 ? vec3(0.98, 0.98, 1.0) : gK < 2.5 ? vec3(0.4, 0.82, 0.98)
+                 : vec3(0.85, 0.92, 1.0);
+        return c;
+    }
+    if (m < 82.5) {                                     // leaves block: 16x16 leaf texture with dark gaps
+        float top;
+        vec2 px = boxPixel(l, 0.5, top);
+        float n = h1(px.x + 3.0, px.y * 1.3 + 7.0);
+        vec3 c = mix(vec3(0.18, 0.5, 0.16), vec3(0.32, 0.68, 0.22), n);
+        return mix(c, vec3(0.05, 0.16, 0.05), step(0.82, h1(px.x * 1.7, px.y + 11.0)));
+    }
+    if (m < 83.5) { metal = 0.8; return vec3(0.2, 0.21, 0.24); }                                // lantern frame
+    if (m < 84.5) { emis = 0.25 + 0.9 * gK; return mix(vec3(0.75, 0.55, 0.25), vec3(1.0, 0.72, 0.3), gK); }  // lantern light
+    if (m < 85.5) {                                     // canvas: painted stripes appear behind the brush
+        float row = floor(clamp((0.8 - l.y) / 0.533, 0.0, 2.999));
+        float done = gK * 3.0 - row;
+        float painted = step(l.x, mix(-1.15, 1.15, clamp(done, 0.0, 1.0))) * step(0.0, done);
+        vec3 paint = 0.55 + 0.45 * cos(6.2831 * (row * 0.29 + l.x * 0.08 + vec3(0.0, 0.33, 0.67)));
+        gCloth = 1.0;
+        return mix(vec3(0.95, 0.93, 0.88), paint, painted * (0.85 + 0.15 * sin(l.x * 40.0 + l.y * 9.0)));
+    }
+    if (m < 86.5) return 0.55 + 0.45 * cos(6.2831 * (floor(gK * 3.0) * 0.29 + vec3(0.0, 0.33, 0.67)));  // brush tip
+    if (m < 87.5) {                                     // mosaic tiles, grout lines
+        vec3 c = 0.5 + 0.42 * cos(6.2831 * (gK * 0.137 + vec3(0.1, 0.42, 0.75)));
+        metal = 0.25;
+        return c * (1.0 - 0.3 * step(0.24, max(abs(l.x), abs(l.y))));
+    }
+    if (m < 88.5) { metal = 0.7; emis = 0.35; return mix(vec3(0.55, 0.45, 1.0), vec3(0.35, 0.85, 1.0), 0.5 + 0.5 * l.y); }
+    if (m < 89.5) { emis = 1.6; return vec3(0.7, 0.55, 1.0); }                                   // ether rings
+    if (m < 90.5) { emis = 1.9; return mix(vec3(1.0, 0.55, 0.12), vec3(1.0, 0.9, 0.45), 1.0 - gK); }  // flame
+    if (m < 91.5) {                                     // plugin cubes
+        vec3 c = 0.55 + 0.4 * cos(6.2831 * (gK * 0.25 + vec3(0.0, 0.33, 0.67)));
+        return c * (1.0 - 0.25 * step(0.14, max(max(abs(l.x), abs(l.y)), abs(l.z)) - 0.01) * 0.0);
+    }
+    if (m < 92.5) {                                     // globe: oceans, land, a grid of lines
+        vec3 n = normalize(l);
+        float land = step(0.55, h1(floor(atan(n.z, n.x) * 3.0), floor(n.y * 4.0)));
+        vec3 c = mix(vec3(0.15, 0.4, 0.85), vec3(0.3, 0.7, 0.32), land);
+        float grid = smoothstep(0.03, 0.0, abs(fract(atan(n.z, n.x) * 1.9099) - 0.5) - 0.47)
+                   + smoothstep(0.03, 0.0, abs(fract(n.y * 3.0) - 0.5) - 0.47);
+        return mix(c, vec3(0.9), clamp(grid, 0.0, 1.0) * 0.5);
+    }
+    if (m < 93.5) {                                     // feather: white, violet tip, barbs
+        gCloth = 1.0;
+        vec3 c = mix(vec3(0.97, 0.96, 1.0), vec3(0.7, 0.55, 1.0), smoothstep(0.2, 0.7, l.x));
+        return c * (0.9 + 0.1 * sin((l.x + abs(l.y) * 2.0) * 60.0));
+    }
+    metal = 0.3;                                        // node.js hexagon
+    return mix(vec3(0.33, 0.62, 0.25), vec3(0.2, 0.42, 0.17), step(0.25, max(abs(l.x) * 0.866 + abs(l.z) * 0.5, abs(l.z))));
 }
 
 vec3 matCol(float m, vec3 l, out float metal, out float emis) {
@@ -976,6 +1310,7 @@ vec3 matCol(float m, vec3 l, out float metal, out float emis) {
         float stitch = smoothstep(0.012, 0.0, abs(abs(l.y) - 0.045)) * step(0.5, fract((l.x + l.z) * 14.0));
         gCloth = 1.0;
         return mix(weave(l.xz + l.y, vec3(0.87, 0.81, 0.68), vec3(0.74, 0.66, 0.52), 26.0), vec3(0.45, 0.38, 0.28), stitch); }
+    if (m > 79.5) return forkMat(m, l, metal, emis);
     if (m > 59.5) return bedrockMat(m, l, metal, emis);
     if (m > 39.5) return eventMat(m, l, metal, emis);
     float id = m - 20.0;                                // quilt patch
@@ -1015,6 +1350,9 @@ vec3 emissiveGlow(float m) {
     if (m > 60.5 && m < 61.5) return vec3(0.4, 0.75, 1.0) * (1.0 - gK);  // shockwave
     if (m > 62.5 && m < 63.5) return vec3(0.7, 0.35, 1.0) * 0.25;     // mod cubes
     if (m > 66.5 && m < 68.5) return vec3(1.0, 0.6, 0.15) * 0.6;      // power core, rings
+    if (m > 83.5 && m < 84.5) return vec3(1.0, 0.75, 0.3) * 0.5 * gK;  // lantern
+    if (m > 88.5 && m < 89.5) return vec3(0.6, 0.45, 1.0) * 0.3;      // ether rings
+    if (m > 89.5 && m < 90.5) return vec3(1.0, 0.5, 0.1) * 0.7;       // flame
     return vec3(0.0);
 }
 """

@@ -16,6 +16,11 @@ from .versions import at_least, is_release, required_java, sort_versions
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FILL = "https://fill.papermc.io/v3/projects"
 PURPUR = "https://api.purpurmc.org/v2/purpur"
+PUFFERFISH_CI = "https://ci.pufferfish.host"
+LEAVES_API = "https://api.leavesmc.org/v2/projects/leaves"
+CANVAS_API = "https://canvasmc.io/api/v2/builds?project=canvas"
+GH_API = "https://api.github.com/repos"
+MODRINTH_API = "https://api.modrinth.com/v2"
 FABRIC_META = "https://meta.fabricmc.net/v2"
 QUILT_META = "https://meta.quiltmc.org/v3"
 BABRIC_META = "https://meta.babric.glass-launcher.net/v2"
@@ -44,6 +49,7 @@ class Launch:
     jar: str = ""
     win_args: str = ""
     unix_args: str = ""
+    jvm: list = field(default_factory=list)      # extra JVM options it needs (e.g. -javaagent:...)
 
     def java_args(self, windows: bool) -> list[str]:
         if self.kind == "jar":
@@ -204,6 +210,352 @@ class Purpur(Provider):
         ctx.log(_("Purpur {0} build #{1}").format(mc, b))
         ctx.download(f"{PURPUR}/{mc}/{b}/download", ctx.folder / "server.jar", md5=md5)
         return Launch("jar", jar="server.jar")
+
+
+class Pufferfish(Provider):
+    """Pufferfish (a Paper fork for big servers). Builds come from its Jenkins: one job per Minecraft line
+    (Pufferfish-1.21, ...), the version is in each build's file name."""
+
+    _cache: tuple = (0.0, {})
+
+    def _builds(self) -> dict[str, list[tuple[int, str, bool]]]:
+        """Minecraft version -> [(build number, artifact path, newest of its job)], newest first (kept 5 min)."""
+        import time
+        if time.time() - Pufferfish._cache[0] < 300:
+            return Pufferfish._cache[1]
+        out = self._fetch()
+        Pufferfish._cache = (time.time(), out)
+        return out
+
+    def _fetch(self) -> dict:
+        jobs = get_json(f"{PUFFERFISH_CI}/api/json?tree=jobs%5Bname%5D").get("jobs", [])
+        out: dict[str, list] = {}
+        for j in jobs:
+            name = j.get("name", "")
+            if not re.fullmatch(r"Pufferfish-1\.\d+", name):       # skip the Pufferfish-Purpur jobs
+                continue
+            data = get_json(f"{PUFFERFISH_CI}/job/{name}/api/json?tree=builds%5Bnumber,result,"
+                            "artifacts%5BfileName,relativePath%5D%5D%7B0,40%7D")
+            first = True
+            for b in data.get("builds", []):
+                if b.get("result") != "SUCCESS":
+                    continue
+                jar = next((a for a in b.get("artifacts", []) if a["fileName"].endswith(".jar")
+                            and "javadoc" not in a["fileName"] and "sources" not in a["fileName"]), None)
+                m = re.search(r"(\d+\.\d+(?:\.\d+)?)-R0", jar["fileName"]) if jar else None
+                if not m:
+                    continue
+                out.setdefault(m.group(1), []).append((int(b["number"]), f"{name}/{b['number']}/artifact/"
+                                                      f"{jar['relativePath']}", first))
+                first = False
+        return out
+
+    def list_versions(self, snapshots):
+        return sort_versions(list(self._builds()))
+
+    def list_builds(self, mc):
+        bs = self._builds().get(mc, [])
+        return [Build(str(n), f"#{n}", i == 0) for i, (n, _p, _l) in enumerate(bs)]
+
+    def install(self, ctx, mc, build):
+        bs = self._builds().get(mc, [])
+        if not bs:
+            raise NetError(_("No {0} build for Minecraft {1}.").format("Pufferfish", mc))
+        n, path, _l = next((b for b in bs if str(b[0]) == build), bs[0])
+        ctx.log(_("{0} {1} build #{2}").format("Pufferfish", mc, n))
+        ctx.download(f"{PUFFERFISH_CI}/job/{path}", ctx.folder / "server.jar")
+        ctx.log(_("{0}: no checksum is published for it; downloaded over HTTPS only").format("Pufferfish"))
+        return Launch("jar", jar="server.jar")
+
+
+# ---------------- Paper / Folia forks published as GitHub releases ----------------
+
+MC_IN_NAME = re.compile(r"(?<![\d.])(1\.\d{1,2}(?:\.\d{1,2})?|2\d\.\d{1,2}(?:\.\d{1,2})?)(?![\d])")
+JAR_SKIP = re.compile(r"(^|[-_.])(api|sources|javadoc|plugin)([-_.]|$)", re.I)
+SHA_IN_TEXT = re.compile(r"sha-?256\W{0,30}([0-9a-f]{64})", re.I)
+
+
+def _cached(store: dict, key: str, fetch, ttl: float = 300.0):
+    """A small per-process cache (version and build lists are read several times while a page is open)."""
+    import time
+    hit = store.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    val = fetch()
+    store[key] = (time.time(), val)
+    return val
+
+
+def mc_of(*texts: str) -> str:
+    """The Minecraft version named in a file name, tag or release title ("" if none)."""
+    for t in texts:
+        m = MC_IN_NAME.search(str(t or "").replace(",", "."))
+        if m:
+            return m.group(1)
+    return ""
+
+
+def pick_jar(assets: list[dict]) -> Optional[dict]:
+    """The server jar among a release's files: not the API, sources or javadoc; Paperclip / mojmap preferred."""
+    jars = [a for a in assets if str(a.get("name", "")).lower().endswith(".jar")
+            and not JAR_SKIP.search(a["name"].rsplit(".", 1)[0])]
+
+    def score(a):
+        n = a["name"].lower()
+        return ("paperclip" in n) * 2 + ("mojmap" in n) - ("reobf" in n) * 2 - ("bundler" in n)
+
+    return max(jars, key=score) if jars else None
+
+
+def release_sha(rel: dict, asset: dict) -> str:
+    """The SHA-256 a release publishes for a file: GitHub's digest, a .sha256 file next to it (returned as
+    "@<url>", read when installing), or a hash written in the release notes."""
+    d = str(asset.get("digest", ""))
+    if d.startswith("sha256:") and len(d) == 71:
+        return d[7:].lower()
+    for a in rel.get("assets", []):
+        if a.get("name") in (asset["name"] + ".sha256", asset["name"] + ".sha256sum", "SHA256SUMS",
+                             "sha256sums.txt", "checksums.txt"):
+            return "@" + a["browser_download_url"]
+    m = SHA_IN_TEXT.search(str(rel.get("body") or ""))
+    return m.group(1).lower() if m else ""
+
+
+@dataclass
+class GhBuild:
+    tag: str
+    url: str
+    name: str
+    sha: str
+    pre: bool
+
+
+class GitHubJar(Provider):
+    """A server jar per GitHub release (Gale, Luminol, Tessera, EtheriumMC, Kindling). The Minecraft version is
+    read from the file name, else the tag, else the release title."""
+    repo = ""
+    pages = 2
+    _store: dict = {}
+
+    def _fetch(self) -> list[dict]:
+        out: list[dict] = []
+        for page in range(1, self.pages + 1):
+            rel = get_json(f"{GH_API}/{self.repo}/releases?per_page=100&page={page}")
+            out += rel
+            if len(rel) < 100:
+                break
+        return out
+
+    def _items(self) -> dict[str, list[GhBuild]]:
+        def build():
+            out: dict[str, list[GhBuild]] = {}
+            for rel in self._fetch():
+                if rel.get("draft"):
+                    continue
+                a = pick_jar(rel.get("assets", []))
+                if a is None:
+                    continue
+                mc = mc_of(a["name"], rel.get("tag_name", ""), rel.get("name", ""), str(rel.get("body") or "")[:400])
+                if not mc:
+                    continue
+                out.setdefault(mc, []).append(GhBuild(rel.get("tag_name", ""), a["browser_download_url"], a["name"],
+                                                      release_sha(rel, a), bool(rel.get("prerelease"))))
+            return out
+        return _cached(GitHubJar._store, self.repo, build)
+
+    def list_versions(self, snapshots):
+        items = self._items()
+        # projects that only publish pre-releases (every Kindling / Tessera build) are listed anyway
+        stable = [mc for mc, bs in items.items() if any(not b.pre for b in bs)]
+        return sort_versions(list(items) if snapshots or not stable else stable)
+
+    def list_builds(self, mc):
+        bs = self._items().get(mc, [])
+        rec = next((b for b in bs if not b.pre), bs[0] if bs else None)
+        return [Build(b.tag, b.tag + (_(" · pre-release") if b.pre else ""), b is rec) for b in bs]
+
+    def install(self, ctx, mc, build):
+        bs = self._items().get(mc, [])
+        if not bs:
+            raise NetError(_("No {0} build for Minecraft {1}.").format(self.name, mc))
+        b = next((x for x in bs if x.tag == build), None) or next((x for x in bs if not x.pre), bs[0])
+        sha = b.sha
+        if sha.startswith("@"):
+            from .bedrock import sums_file
+            sha = sums_file(sha[1:], b.name)
+        ctx.log(_("{0} {1} build {2}").format(self.name, mc, b.tag))
+        ctx.download(b.url, ctx.folder / "server.jar", sha256=sha)
+        from .bedrock import note_checksum
+        note_checksum(ctx, b.name, sha)
+        self.after_install(ctx)
+        return Launch("jar", jar="server.jar")
+
+    def after_install(self, ctx) -> None:
+        pass
+
+
+class Gale(GitHubJar):
+    repo = "GaleMC/Gale"
+
+
+class Luminol(GitHubJar):
+    repo = "LuminolMC/Luminol"
+    pages = 3
+
+
+class Tessera(GitHubJar):
+    repo = "denfry/tessera"
+
+
+class EtheriumMC(GitHubJar):
+    repo = "deivaxxx/EtheriumMC"
+
+
+# Leaf's launcher (QuantumLeaper, in Kindling's jar) only writes this file and stops when it is missing.
+LEAF_LOADER_YML = """
+# Maven Central mirrors used to download libraries, tried in order.
+# Setting this replaces the default mirror. Libraries from the PaperMC and Leaf repositories
+# are downloaded from those repositories after trying these.
+maven-central-mirrors:
+- https://maven-central.storage-download.googleapis.com/maven2/
+
+# How many times to retry a failed download from the same repository.
+download-retries: 2
+auto-update:
+  # Auto update: on every start, download the newest build of the channel to the updates directory
+  # and use its patches. Updating the loader itself requires replacing the server jar.
+  enabled: false
+  # Auto update channel: stable or experimental.
+  channel: stable
+"""
+
+
+class Kindling(GitHubJar):
+    repo = "jonax1337/Kindling"
+
+    def after_install(self, ctx):
+        cfg = ctx.folder / "config" / "leaf-loader.yml"
+        if not cfg.exists():                       # so the first start runs the server instead of stopping
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            cfg.write_text(LEAF_LOADER_YML.lstrip("\n"), encoding="utf-8")
+            ctx.log(_("Wrote {0}").format("config/leaf-loader.yml"))
+
+
+# ---------------- Leaves (its own download API, PaperMC v2 style) ----------------
+
+class Leaves(Provider):
+    def list_versions(self, snapshots):
+        return _filter(get_json(LEAVES_API).get("versions", []), snapshots)
+
+    def _builds(self, mc) -> list[dict]:
+        data = get_json(f"{LEAVES_API}/versions/{mc}/builds")
+        return sorted(data.get("builds", []), key=lambda b: int(b.get("build", 0)), reverse=True)
+
+    def list_builds(self, mc):
+        bs = self._builds(mc)
+        rec = next((b for b in bs if str(b.get("channel", "")).lower() != "experimental"), bs[0] if bs else None)
+        return [Build(str(b["build"]), f"#{b['build']} · {str(b.get('channel', '')).lower() or 'build'}", b is rec)
+                for b in bs]
+
+    def install(self, ctx, mc, build):
+        bs = self._builds(mc)
+        if not bs:
+            raise NetError(_("No builds for {0} {1}.").format("Leaves", mc))
+        b = next((x for x in bs if str(x["build"]) == build), None) or \
+            next((x for x in bs if str(x.get("channel", "")).lower() != "experimental"), bs[0])
+        d = (b.get("downloads") or {}).get("application") or {}
+        if not d.get("name"):
+            raise NetError(_("{0} build #{1} has no download information.").format("Leaves", b["build"]))
+        ctx.log(_("{0} {1} build #{2} ({3})").format("Leaves", mc, b["build"], b.get("channel", "")))
+        ctx.download(f"{LEAVES_API}/versions/{mc}/builds/{b['build']}/downloads/{d['name']}",
+                     ctx.folder / "server.jar", sha256=d.get("sha256", ""))
+        return Launch("jar", jar="server.jar")
+
+
+# ---------------- Canvas (Folia fork; its site lists the Jenkins builds) ----------------
+
+class Canvas(Provider):
+    _store: dict = {}
+
+    def _items(self) -> dict[str, list[tuple[int, str, bool]]]:
+        def build():
+            out: dict[str, list] = {}
+            data = get_json(CANVAS_API)
+            for b in data.get("builds", []) if isinstance(data, dict) else data:
+                mc = str(b.get("channelVersion") or b.get("minecraftVersion") or "")
+                if b.get("result", "SUCCESS") != "SUCCESS" or not b.get("downloadUrl") or not MC_IN_NAME.fullmatch(mc):
+                    continue
+                out.setdefault(mc, []).append((int(b["buildNumber"]), b["downloadUrl"], bool(b.get("isExperimental"))))
+            for v in out.values():
+                v.sort(key=lambda x: x[0], reverse=True)
+            return out
+        return _cached(Canvas._store, "canvas", build)
+
+    def list_versions(self, snapshots):
+        return sort_versions(list(self._items()))
+
+    def list_builds(self, mc):
+        bs = self._items().get(mc, [])
+        rec = next((b for b in bs if not b[2]), bs[0] if bs else None)
+        return [Build(str(n), f"#{n}" + (_(" · experimental") if exp else ""), b is rec)
+                for b in bs for n, _u, exp in [b]]
+
+    def install(self, ctx, mc, build):
+        bs = self._items().get(mc, [])
+        if not bs:
+            raise NetError(_("No {0} build for Minecraft {1}.").format("Canvas", mc))
+        n, url, _e = next((b for b in bs if str(b[0]) == build), None) or next((b for b in bs if not b[2]), bs[0])
+        ctx.log(_("{0} {1} build #{2}").format("Canvas", mc, n))
+        ctx.download(url, ctx.folder / "server.jar")
+        ctx.log(_("{0}: no checksum is published for it; downloaded over HTTPS only").format("Canvas"))
+        return Launch("jar", jar="server.jar")
+
+
+# ---------------- Folia + a Java agent that lets Paper plugins run on it ----------------
+
+class FoliaAgent(PaperLike):
+    """Folia plus FoliaForAll / UniversalFolia: a plugin that is also a Java agent (-javaagent:plugins/<jar>)."""
+    project = "folia"
+    slug = ""
+    _store: dict = {}
+
+    def _agent_versions(self) -> list[dict]:
+        return _cached(FoliaAgent._store, self.slug,
+                       lambda: get_json(f"{MODRINTH_API}/project/{self.slug}/version"))
+
+    def list_versions(self, snapshots):
+        folia = super().list_versions(snapshots)
+        try:
+            ok = {g for v in self._agent_versions() for g in v.get("game_versions", [])}
+        except NetError:
+            return folia
+        return [v for v in folia if v in ok] or folia
+
+    def install(self, ctx, mc, build):
+        launch = super().install(ctx, mc, build)
+        vs = self._agent_versions()
+        pick = next((v for v in vs if mc in v.get("game_versions", [])), vs[0] if vs else None)
+        f = next((x for x in (pick or {}).get("files", []) if x.get("primary")), None) or \
+            ((pick or {}).get("files") or [None])[0]
+        if not f:
+            raise NetError(_("No {0} build for Minecraft {1}.").format(self.name, mc))
+        name = Path(f["filename"]).name
+        (ctx.folder / "plugins").mkdir(exist_ok=True)
+        ctx.log(_("{0} {1} (Java agent + plugin)").format(self.name, pick.get("version_number", "")))
+        sha1 = (f.get("hashes") or {}).get("sha1", "")
+        ctx.download(f["url"], ctx.folder / "plugins" / name, sha1=sha1)
+        if sha1:
+            ctx.log(_("{0}: checked against its published SHA-1").format(name))
+        launch.jvm = [f"-javaagent:plugins/{name}"]
+        return launch
+
+
+class FoliaForAll(FoliaAgent):
+    slug = "folia-for-all"
+
+
+class UniversalFolia(FoliaAgent):
+    slug = "universalfolia"
 
 
 # ---------------- Spigot / Bukkit (BuildTools) ----------------
@@ -568,7 +920,24 @@ PROVIDERS: dict[str, Provider] = {p.key: p for p in [
     Vanilla("vanilla", "Vanilla", _("Official Mojang server. As vanilla as it gets"), "vanilla", "#34d399", _("Official")),
     Paper("paper", "Paper", _("The standard plugin server. Fast and stable"), "plugin", "#60a5fa", _("Recommended")),
     Purpur("purpur", "Purpur", _("Based on Paper, with more fun features and options"), "plugin", "#c084fc"),
+    Pufferfish("pufferfish", "Pufferfish", _("Paper fork for big servers. Paper plugins work"), "plugin",
+               "#fb7185", _("Performance")),
+    Gale("gale", "Gale", _("Paper fork tuned for speed, no gameplay changes"), "plugin", "#93c5fd", _("Performance")),
+    Leaves("leaves", "Leaves", _("Paper fork that keeps vanilla tricks, with fake players"), "plugin", "#86efac",
+           _("Technical")),
+    Kindling("kindling", "Kindling", _("Leaf fork: world generation keeps up with elytras"), "plugin", "#fb923c",
+             _("Pre-release")),
     Folia("folia", "Folia", _("Multithreaded Paper for huge servers (check plugin support)"), "plugin", "#38bdf8", _("Advanced")),
+    Luminol("luminol", "Luminol", _("Folia fork for survival and anarchy, with Folia fixes"), "plugin", "#fde047",
+            _("Advanced")),
+    Canvas("canvas", "Canvas", _("Folia fork with bug fixes and extra speed"), "plugin", "#f472b6", _("Advanced")),
+    Tessera("tessera", "Tessera", _("Folia fork with performance patches"), "plugin", "#5eead4", _("Pre-release")),
+    EtheriumMC("etheriummc", "EtheriumMC", _("Folia fork that also runs Spigot plugins"), "plugin", "#a5b4fc",
+               _("Advanced")),
+    FoliaForAll("foliaforall", "FoliaForAll", _("Folia + an agent so most Paper plugins load"), "plugin", "#4ade80",
+                "Folia+"),
+    UniversalFolia("universalfolia", "UniversalFolia", _("Folia + a bridge for Paper and Spigot plugins"), "plugin",
+                   "#22d3ee", "Folia+"),
     Spigot("spigot", "Spigot", _("Classic plugin server, built locally with BuildTools"), "plugin", "#fb923c",
            _("Needs Git"), needs_git=True),
     Bukkit("bukkit", "Bukkit", _("CraftBukkit, built locally with BuildTools"), "plugin", "#f97316",

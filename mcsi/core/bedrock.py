@@ -1,14 +1,15 @@
 """Bedrock Edition servers: what each one needs, where its files come from, how it starts and how it is set up.
 
-Seven server types, four ways of running:
+Nine server types, five ways of running:
 
 * native   BDS (Mojang's official server), LeviLamina (BDS + mod loader, through the lip package manager),
-           Endstone (BDS + Python/C++ plugins, installed with uv into its own Python environment)
+           LiteLoaderBDS (LeviLamina's predecessor, on the old BDS it was built for), Endstone (BDS + Python/C++ plugins, installed with uv into its own Python environment)
 * PHP      PocketMine-MP (with PocketMine's own PHP build)
 * Java     PowerNukkitX, Nukkit-MOT
 * Go       Dragonfly (a library: the app builds a small server program with its own console)
+* node.js  BDSX (BDS + TypeScript plugins; its own installer downloads BDS into bedrock_server/)
 
-Every runtime the app downloads (lip, uv, Go) is kept in APP_DIR/tools and shared by all servers.
+Every runtime the app downloads (lip, uv, Go, Node.js) is kept in APP_DIR/tools and shared by all servers.
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ PYPI_ENDSTONE = "https://pypi.org/pypi/endstone/json"
 MOT_JENKINS = "https://motci.cn/job/Nukkit-MOT/job/master"
 GO_PROXY = "https://proxy.golang.org/golang.org/toolchain/@v"
 GO_MIN = (1, 26)                    # Dragonfly's go.mod
+NODE_DIST = "https://nodejs.org/dist"
+NODE_MAJOR = 20                     # BDSX
+BDS_OLD = "https://www.minecraft.net/bedrockdedicatedserver/bin-win"    # Mojang keeps old BDS zips here
 DEFAULT_PORT = 19132
 MACHINE = platform.machine().lower()
 LINUX = platform.system() == "Linux"
@@ -367,6 +371,54 @@ def ensure_go(ctx) -> Path:
     return exe
 
 
+def ensure_node(ctx) -> Path:
+    """A portable Node.js (for BDSX's npm install and its TypeScript launcher). Kept in APP_DIR/tools/node/<ver>.
+    Node 20 is the line BDSX was last updated for."""
+    import json
+    from .net import get_bytes
+    idx = json.loads(get_bytes(f"{NODE_DIST}/index.json", cache_sec=3600))
+    arch = "arm64" if "arm" in MACHINE or "aarch" in MACHINE else "x64"
+    rel = next((r for r in idx if str(r.get("version", "")).startswith(f"v{NODE_MAJOR}.")
+                and f"win-{arch}-zip" in r.get("files", [])), None)
+    if rel is None:
+        raise NetError(_("No Node.js {0} build for this PC was found.").format(NODE_MAJOR))
+    ver = rel["version"]
+    base = TOOLS / "node" / ver
+    if (base / "node.exe").exists():
+        return base
+    name = f"node-{ver}-win-{arch}.zip"
+    arc = TOOLS / name
+    sha = sums_file(f"{NODE_DIST}/{ver}/SHASUMS256.txt", name)
+    ctx.download(f"{NODE_DIST}/{ver}/{name}", arc, sha256=sha)
+    note_checksum(ctx, name, sha)
+    tmp = TOOLS / "node" / (ver + ".part")
+    shutil.rmtree(tmp, ignore_errors=True)
+    extract(arc, tmp)
+    arc.unlink(missing_ok=True)
+    strip_one_level(tmp)
+    if not (tmp / "node.exe").exists():
+        raise NetError(_("{0} was not found in the downloaded archive.").format("node.exe"))
+    shutil.rmtree(base, ignore_errors=True)
+    shutil.move(str(tmp), str(base))
+    return base
+
+
+def merge_into(src: Path, dest: Path) -> None:
+    """Move everything in src into dest (folders are merged, files replaced), then remove src."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for p in list(src.iterdir()):
+        target = dest / p.name
+        if p.is_dir() and target.is_dir():
+            merge_into(p, target)
+        else:
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.exists():
+                target.unlink()
+            shutil.move(str(p), str(target))
+    shutil.rmtree(src, ignore_errors=True)
+
+
 # ---------------------------------------------------------------- the server types
 @dataclass
 class BedrockProvider:
@@ -377,7 +429,7 @@ class BedrockProvider:
     badge: str = ""
     kind: str = "bedrock"
     family: str = "bds"                # bds | pmmp | nukkit | dragonfly: settings file and commands
-    runtime: str = "native"            # native | php | java | python | go
+    runtime: str = "native"            # native | php | java | python | go | node
     systems: tuple = ("windows", "linux")
     experimental: bool = False
     needs_git: bool = False
@@ -620,6 +672,98 @@ class Dragonfly(BedrockProvider):
         return BLaunch(win=["dragonfly.exe"], unix=["./dragonfly"])
 
 
+class LiteLoaderBDS(BedrockProvider):
+    """BDS with LiteLoaderBDS, the plugin loader LeviLamina replaced (it ended in 2023). Each release only runs on
+    the one old BDS version it was built for, so players need that game version too (Windows only)."""
+    repo = "LiteLDev/LiteLoaderBDSv2"
+
+    def list_versions(self, snapshots):
+        try:
+            return [r["tag_name"] for r in gh_releases(self.repo, snapshots)]
+        except NetError:
+            return [gh_latest_tag(self.repo)]
+
+    def bds_for(self, tag: str) -> str:
+        """The BDS version a release was built against (its build script's download link)."""
+        from .net import get_bytes
+        raw = get_bytes(f"https://raw.githubusercontent.com/{self.repo}/{tag}/scripts/LINK.txt").decode("utf-8", "replace")
+        m = re.search(r"bedrock-server-([\d.]+)\.zip", raw)
+        if not m:
+            raise NetError(_("Cannot tell which Bedrock server version {0} {1} needs.").format(self.name, tag))
+        return m.group(1)
+
+    def install(self, ctx, version, build):
+        bds = self.bds_for(version)
+        ctx.log(_("{0} {1} runs on Bedrock server {2} only; players need that game version.").format(
+            self.name, version, bds))
+        name = f"bedrock-server-{bds}.zip"
+        arc = ctx.folder / ".mcsi" / name
+        ctx.download(f"{BDS_OLD}/{name}", arc)
+        note_checksum(ctx, name, "")
+        ctx.log(_("Unpacking {0}").format(name))
+        extract(arc, ctx.folder, keep=("server.properties", "allowlist.json", "permissions.json"))
+        arc.unlink(missing_ok=True)
+        zname = "LiteLoaderBDS.zip"
+        zarc = ctx.folder / ".mcsi" / zname
+        sha = gh_digest(self.repo, version, zname)
+        ctx.download(gh_download(self.repo, version, zname), zarc, sha256=sha)
+        note_checksum(ctx, zname, sha)
+        tmp = ctx.folder / ".mcsi" / "liteloader"
+        shutil.rmtree(tmp, ignore_errors=True)
+        extract(zarc, tmp)
+        zarc.unlink(missing_ok=True)
+        strip_one_level(tmp)
+        merge_into(tmp, ctx.folder)
+        if not (ctx.folder / "PeEditor.exe").exists():
+            raise NetError(_("{0} was not found in the downloaded archive.").format("PeEditor.exe"))
+        # PeEditor makes bedrock_server_mod.exe (BDS that loads LiteLoader); -m = only that, no "press a key"
+        ctx.run([str(ctx.folder / "PeEditor.exe"), "-m"], ctx.folder)
+        if not (ctx.folder / "bedrock_server_mod.exe").exists():
+            raise NetError(_("{0} was not found in the downloaded archive.").format("bedrock_server_mod.exe"))
+        return BLaunch(win=["bedrock_server_mod.exe"], unix=["bedrock_server_mod.exe"])
+
+
+class BDSX(BedrockProvider):
+    """BDS + node.js plugins (TypeScript). BDSX's own installer downloads the BDS version it supports into
+    bedrock_server/; it starts through bdsx.bat (Windows only)."""
+    repo = "bdsx/bdsx"
+
+    def list_versions(self, snapshots):
+        import json
+        from .net import get_bytes
+        try:
+            raw = get_bytes(f"https://raw.githubusercontent.com/{self.repo}/master/bdsx/version-bds.json")
+            return [str(json.loads(raw))]
+        except (NetError, ValueError):
+            return ["1.21.3.01"]
+
+    def install(self, ctx, version, build):
+        node = ensure_node(ctx)
+        src = ctx.folder / ".mcsi" / "bdsx-src"
+        shutil.rmtree(src, ignore_errors=True)
+        if shutil.which("git"):
+            ctx.run(["git", "clone", "--depth", "1", f"https://github.com/{self.repo}.git", str(src)], ctx.folder)
+            shutil.rmtree(src / ".git", ignore_errors=True)
+        else:
+            arc = ctx.folder / ".mcsi" / "bdsx.zip"
+            ctx.download(f"https://codeload.github.com/{self.repo}/zip/refs/heads/master", arc)
+            extract(arc, src)
+            arc.unlink(missing_ok=True)
+            strip_one_level(src)
+        ctx.log(_("{0}: source code from GitHub (no checksum is published; downloaded over HTTPS only)").format(
+            "BDSX"))
+        merge_into(src, ctx.folder)
+        env = {"PATH": f"{node}{os.pathsep}{os.environ.get('PATH', '')}", "BDSX_YES": "y",
+               "BDSX_SKIP_GIT_CHECK": "y"}
+        ctx.log(_("npm sets up BDSX and downloads Bedrock server {0} (a few minutes).").format(version))
+        with _env(env):
+            ctx.run([str(node / "npm.cmd"), "install"], ctx.folder)
+        if not (ctx.folder / "bedrock_server" / "bedrock_server.exe").exists():
+            raise NetError(_("{0} was not found in the downloaded archive.").format("bedrock_server.exe"))
+        return BLaunch(win=["bdsx.bat"], unix=["bdsx.bat"],
+                       env={"PATH": f"{node};%PATH%", "BDSX_YES": "y", "BDSX_SKIP_GIT_CHECK": "y"})
+
+
 class _env:
     """Temporarily set environment variables (for the child processes the installer starts)."""
 
@@ -644,6 +788,10 @@ BEDROCK = [
         "#4ade80", _("Official"), family="bds"),
     LeviLamina("levilamina", "LeviLamina", _("BDS + mod loader with the biggest Bedrock mod library (lip)"),
                "#a78bfa", _("Mods"), family="bds", systems=("windows",)),
+    LiteLoaderBDS("liteloaderbds", "LiteLoaderBDS", _("BDS + classic LiteLoader plugins (ended, old BDS 1.20)"),
+                  "#c4b5fd", _("Legacy"), family="bds", systems=("windows",)),
+    BDSX("bdsx", "BDSX", _("BDS + plugins in JavaScript / TypeScript (node.js)"), "#86efac", _("Legacy"),
+         family="bds", runtime="node", systems=("windows",)),
     Endstone("endstone", "Endstone", _("BDS + plugins in Python or C++. Like Paper for Bedrock"),
              "#60a5fa", _("Plugins"), family="bds", runtime="python"),
     PocketMine("pocketmine", "PocketMine-MP", _("Bedrock server in PHP with thousands of plugins (Poggit)"),
@@ -722,8 +870,14 @@ def properties_for(family: str, v: dict, kind: str = "") -> dict:
     return {}
 
 
+def data_dir(folder: Path, kind: str) -> Path:
+    """Where the server keeps its settings, worlds and lists (BDSX: in bedrock_server/ under its project)."""
+    return folder / "bedrock_server" if kind == "bdsx" else folder
+
+
 def write_settings(folder: Path, kind: str, v: dict) -> list[str]:
     """Write the server's settings file from the app's Bedrock settings. Returns the files written."""
+    folder = data_dir(folder, kind)
     fam = family_of(kind)
     if kind == "powernukkitx":
         path = folder / "pnx.yml"
@@ -791,6 +945,7 @@ def write_pnx(path: Path, v: dict) -> None:
 
 
 def settings_file(folder: Path, kind: str) -> Optional[Path]:
+    folder = data_dir(folder, kind)
     fam = family_of(kind)
     if fam in ("bds", "pmmp", "nukkit") and kind != "powernukkitx":
         return folder / "server.properties"
@@ -803,6 +958,7 @@ def settings_file(folder: Path, kind: str) -> Optional[Path]:
 
 def port_of(folder: Path, kind: str) -> int:
     """The UDP port the server listens on."""
+    folder = data_dir(folder, kind)
     fam = family_of(kind)
     try:
         if fam == "dragonfly":
@@ -818,6 +974,7 @@ def port_of(folder: Path, kind: str) -> int:
 
 
 def world_dirs(folder: Path, kind: str) -> list[Path]:
+    folder = data_dir(folder, kind)
     fam = family_of(kind)
     if fam == "dragonfly":
         return [p for p in (folder / "world",) if p.is_dir()]
@@ -831,6 +988,8 @@ def addon_dirs(folder: Path, kind: str) -> list[tuple[str, Path, Path, str]]:
         return [("mod", folder / "mods", folder / "mods_disabled", "*")]
     if kind == "endstone":
         return [("plugin", folder / "plugins", folder / "plugins_disabled", "*.whl")]
+    if kind == "liteloaderbds":                     # native plugins (plugins/ also holds LiteLoader's own folders)
+        return [("plugin", folder / "plugins", folder / "plugins_disabled", "*.dll")]
     if kind == "pocketmine":
         return [("plugin", folder / "plugins", folder / "plugins_disabled", "*.phar")]
     if family_of(kind) == "nukkit":
@@ -877,6 +1036,7 @@ PNX_KEYS = {"max-players": ("settings", "maxPlayers"), "server-port": ("settings
 
 def read_props(folder: Path, kind: str) -> dict[str, str]:
     """Settings by their Java Edition names (max-players, white-list, difficulty, online-mode, ...)."""
+    folder = data_dir(folder, kind)
     from .props import read
     fam = family_of(kind)
     if kind == "powernukkitx":
@@ -917,6 +1077,7 @@ def read_props(folder: Path, kind: str) -> dict[str, str]:
 
 def write_props(folder: Path, kind: str, changes: dict) -> None:
     """Change settings given by their Java Edition names (the server reads them when it starts)."""
+    folder = data_dir(folder, kind)
     from .props import update
     fam = family_of(kind)
     if kind == "powernukkitx":
@@ -973,6 +1134,7 @@ def _typed(x):
 
 def log_file(folder: Path, kind: str) -> Path:
     """The console log a Bedrock server writes (BDS writes none, so the dashboard only sees it when it started it)."""
+    folder = data_dir(folder, kind)
     if kind == "pocketmine":
         return folder / "server.log"
     if family_of(kind) == "nukkit":
@@ -983,6 +1145,7 @@ def log_file(folder: Path, kind: str) -> Path:
 # ---------------------------------------------------------------- player lists while the server is stopped
 def read_list(folder: Path, kind: str, which: str) -> list[dict]:
     """Entries as dicts with at least "name" (the dashboard's list view)."""
+    folder = data_dir(folder, kind)
     import json
     fam = family_of(kind)
     try:
@@ -1018,6 +1181,7 @@ def read_list(folder: Path, kind: str, which: str) -> list[dict]:
 
 def edit_list(folder: Path, kind: str, which: str, name: str, add: bool, reason: str = "") -> None:
     """Change a list while the server is stopped (it reads the files when it starts)."""
+    folder = data_dir(folder, kind)
     import json
     import time as _t
     fam = family_of(kind)

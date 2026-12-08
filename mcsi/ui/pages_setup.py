@@ -136,9 +136,12 @@ class ServerPage(Page):
         super().__init__(st)
         self.group = QButtonGroup(self)
         self.cards = {}
-        icons = {"vanilla": "V", "paper": "P", "purpur": "Pu", "folia": "Fo", "spigot": "S", "bukkit": "B",
+        icons = {"vanilla": "V", "paper": "P", "purpur": "Pu", "pufferfish": "Pf", "gale": "Ga", "leaves": "Lv",
+                 "kindling": "Ki", "folia": "Fo", "luminol": "Lu", "canvas": "Cv", "tessera": "Ts", "etheriummc": "Et",
+                 "foliaforall": "FA", "universalfolia": "UF", "spigot": "S", "bukkit": "B",
                  "fabric": "F", "quilt": "Q", "babric": "β", "legacyfabric": "LF", "forge": "Fg", "neoforge": "N",
                  "mohist": "M", "youer": "Y", "arclight": "A", "banner": "Bn", "bds": "BE", "levilamina": "LL",
+                 "liteloaderbds": "LT", "bdsx": "BX",
                  "endstone": "Es", "pocketmine": "PM", "powernukkitx": "PX", "nukkitmot": "NM", "dragonfly": "Df"}
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -387,13 +390,25 @@ class VersionPage(Page):
             warn.append(_("• Hybrid servers can conflict with some mod/plugin combinations. The first run downloads extra files and takes longer."))
         if p.key == "arclight":
             warn.append(_("• Pick the loader you want (Forge / NeoForge / Fabric) in the build list."))
-        if p.key == "folia":
-            warn.append(_("• Most regular plugins do not work on Folia."))
+        if p.key in ("folia", "luminol", "canvas", "tessera"):
+            warn.append(_("• Most regular plugins do not work on Folia and its forks."))
+        if p.key in ("foliaforall", "universalfolia"):
+            warn.append(_("• Folia with a Java agent: most Paper plugins load, but plugins that are not "
+                          "thread-safe can still break. The agent is added to the start command."))
+        if p.key == "etheriummc":
+            warn.append(_("• A Folia fork: Spigot plugins mostly work, plugins that are not thread-safe can break."))
+        if p.key in ("kindling", "tessera"):
+            warn.append(_("• Every build is a pre-release. Back up your worlds before switching."))
         if p.kind == "bedrock":
             warn.append(_("• Bedrock Edition server: players join from phones, consoles and Windows "
                           "(not from Java Edition)."))
             if p.key == "nukkitmot":
                 warn.append(_("• Versions are build numbers. Nukkit-MOT accepts many client versions at once."))
+            if p.key == "liteloaderbds":
+                warn.append(_("• LiteLoaderBDS has ended (LeviLamina replaced it). It only runs on the old Bedrock "
+                              "server 1.20, so players need that game version."))
+            if p.key == "bdsx":
+                warn.append(_("• BDSX supports one older Bedrock version only. Node.js is downloaded for it."))
             if p.key == "powernukkitx":
                 warn.append(_("• 'snapshot' is the newest build, updated all the time."))
         self.warn.setText("\n".join(warn))

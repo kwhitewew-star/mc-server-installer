@@ -1,5 +1,7 @@
 # MC Server Installer
 
+> **개발자는 한국인입니다.**
+
 [English](README.md) · **한국어**
 
 마인크래프트 자바 에디션과 베드락 에디션 서버를 단계별로 설치하는 데스크톱 프로그램입니다. 서버 종류와 버전을 고르고
@@ -11,13 +13,16 @@
 
 ## 기능
 
-- **서버 16종**: Vanilla, Paper, Purpur, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
-  Forge, NeoForge · 하이브리드 Mohist, Youer, Arclight, Banner.
-  버전과 빌드 목록은 각 프로젝트의 공식 API에서 실시간으로 받아옵니다.
-- **베드락 에디션 서버 7종** (폰·콘솔·윈도우 플레이어용, 시작 화면에서 자바/베드락 선택): Mojang 공식 **Bedrock Dedicated Server**,
-  **LeviLamina** (BDS + 모드 로더, `lip` 패키지 매니저로 설치, 윈도우 전용), **Endstone** (BDS + 파이썬·C++
+- **자바 에디션 서버 26종**: Vanilla, Paper, Purpur, Pufferfish, Gale, Leaves, Kindling, Spigot, Bukkit ·
+  Folia와 그 포크 Luminol, Canvas, Tessera, EtheriumMC, 그리고 FoliaForAll·UniversalFolia (Paper 플러그인 대부분을
+  돌리게 해 주는 자바 에이전트를 붙인 Folia) · Fabric, Quilt, Legacy Fabric, Babric, Forge, NeoForge ·
+  하이브리드 Mohist, Youer, Arclight, Banner.
+  버전과 빌드 목록은 각 프로젝트의 공식 API에서 실시간으로 받아오고, 모든 다운로드는 프로젝트가 공개한 체크섬과 대조합니다.
+- **베드락 에디션 서버 9종** (폰·콘솔·윈도우 플레이어용, 시작 화면에서 자바/베드락 선택): Mojang 공식 **Bedrock Dedicated Server**,
+  **LeviLamina** (BDS + 모드 로더, `lip` 패키지 매니저로 설치, 윈도우 전용), **LiteLoaderBDS** (LeviLamina의 전신,
+  만들어진 예전 BDS 1.20에서 실행, 윈도우 전용), **BDSX** (BDS + 자바스크립트·타입스크립트 플러그인, 휴대용 Node.js 사용, 윈도우 전용), **Endstone** (BDS + 파이썬·C++
   플러그인, `uv`로 만든 전용 파이썬), **PocketMine-MP** (전용 PHP 포함), **PowerNukkitX**·**Nukkit-MOT** (자바),
-  **Dragonfly** (Go로 콘솔이 붙은 작은 서버 프로그램을 직접 빌드). 필요한 런타임(PHP, 파이썬, Go, lip)은
+  **Dragonfly** (Go로 콘솔이 붙은 작은 서버 프로그램을 직접 빌드). 필요한 런타임(PHP, 파이썬, Go, Node.js, lip)은
   알아서 받고 시스템에는 아무것도 설치하지 않습니다. 베드락 설정 페이지 하나가 종류별 파일(`server.properties`,
   `pnx.yml`, `config.toml`)로 저장되고, UDP 포트를 공유기·방화벽에서 열며, 대시보드도 종류별 콘솔·플레이어 목록·
   게임 규칙·플러그인·월드를 다룹니다.

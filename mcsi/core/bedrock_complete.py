@@ -42,6 +42,7 @@ EXTRA = {
     "bds": ["save hold", "save query", "save resume"],
     "endstone": ["plugins", "version", "status"],
     "levilamina": ["ll", "mods"],
+    "liteloaderbds": ["ll", "ll list", "ll load", "ll unload", "ll reload", "ll version"],
     "pmmp": ["plugins", "version", "status", "gc", "timings", "dumpmemory", "ban", "ban-ip", "banlist", "pardon",
              "pardon-ip", "whitelist", "save-all", "save-on", "save-off", "defaultgamemode", "seed", "transferserver"],
     "nukkit": ["plugins", "version", "status", "gc", "timings", "ban", "ban-ip", "banlist", "pardon", "pardon-ip",

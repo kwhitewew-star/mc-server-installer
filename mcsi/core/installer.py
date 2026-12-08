@@ -254,7 +254,7 @@ class Installer:
         self.write_properties()
         (self.folder / "eula.txt").write_text(
             f"#Accepted in MC Server Installer {datetime.now():%Y-%m-%d %H:%M}\neula=true\n", encoding="utf-8")
-        args = jvm_args(v, p.ram_gb, info.major)
+        args = jvm_args(v, p.ram_gb, info.major) + list(launch.jvm)
         self.write_scripts(launch, args)
         self.check()
 

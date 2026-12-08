@@ -230,7 +230,7 @@ MANAGE: list[S] = [
 ]
 
 # ---------------------------------------------------------------- Bedrock Edition servers
-# One set for all seven Bedrock server types; bedrock.write_settings turns them into each one's own file.
+# One set for all nine Bedrock server types; bedrock.write_settings turns them into each one's own file.
 BE_DIFF = [("peaceful", _("Peaceful")), ("easy", _("Easy")), ("normal", _("Normal")), ("hard", _("Hard"))]
 BE_PERMS = [("visitor", _("Visitor (can only look)")), ("member", _("Member (normal player)")),
             ("operator", _("Operator (can use commands)"))]

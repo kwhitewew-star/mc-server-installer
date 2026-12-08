@@ -19,7 +19,7 @@ def values(**kw):
     return v
 
 
-def test_all_seven_types_are_listed_as_bedrock():
+def test_all_bedrock_types_are_listed_as_bedrock():
     keys = {"bds", "levilamina", "endstone", "pocketmine", "powernukkitx", "nukkitmot", "dragonfly"}
     assert keys <= set(PROVIDERS)
     for k in keys:
@@ -243,3 +243,41 @@ def test_bedrock_animations_exist():
     for k in B.KEYS:
         assert k in ANIM_ID and f"uAnim == {ANIM_ID[k]})" in MAP_ANIM
     assert "bedrockMat" in SHADE
+
+
+def test_pufferfish_versions_from_jenkins(monkeypatch):
+    import mcsi.core.providers as P
+    jobs = {"jobs": [{"name": "Pufferfish-1.21"}, {"name": "Pufferfish-1.20"}, {"name": "Pufferfish-Purpur-1.18"}]}
+    builds = {
+        "Pufferfish-1.21": {"builds": [
+            {"number": 39, "result": "SUCCESS", "artifacts": [
+                {"fileName": "pufferfish-paperclip-1.21.10-R0.1-SNAPSHOT-mojmap.jar", "relativePath": "a/p.jar"}]},
+            {"number": 38, "result": "FAILURE", "artifacts": []},
+            {"number": 30, "result": "SUCCESS", "artifacts": [
+                {"fileName": "pufferfish-paperclip-1.21.8-R0.1-SNAPSHOT-mojmap.jar", "relativePath": "a/q.jar"}]}]},
+        "Pufferfish-1.20": {"builds": [{"number": 52, "result": "SUCCESS", "artifacts": [
+            {"fileName": "pufferfish-paperclip-1.20.4-R0.1-SNAPSHOT-reobf.jar", "relativePath": "b/r.jar"}]}]},
+    }
+
+    def fake(url, *a, **k):
+        if url.startswith(P.PUFFERFISH_CI + "/api/json"):
+            return jobs
+        name = url.split("/job/")[1].split("/")[0]
+        assert "Purpur" not in name
+        return builds[name]
+    monkeypatch.setattr(P, "get_json", fake)
+    P.Pufferfish._cache = (0.0, {})
+    p = P.PROVIDERS["pufferfish"]
+    assert p.kind == "plugin" and p.list_versions(False) == ["1.21.10", "1.21.8", "1.20.4"]
+    assert [b.id for b in p.list_builds("1.21.10")] == ["39"] and p.list_builds("1.21.10")[0].recommended
+    got = []
+
+    class Ctx:
+        folder = __import__("pathlib").Path("/tmp")
+        log = staticmethod(lambda m: None)
+
+        @staticmethod
+        def download(url, dest, **k):
+            got.append(url)
+    assert p.install(Ctx, "1.20.4", "").jar == "server.jar"
+    assert got == [P.PUFFERFISH_CI + "/job/Pufferfish-1.20/52/artifact/b/r.jar"]

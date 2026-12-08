@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.1.0
+
+**Eleven more server types (26 Java Edition, 9 Bedrock Edition).**
+
+- **Paper forks**: **Gale** (tuned for speed, no gameplay changes), **Leaves** (keeps vanilla tricks, with fake
+  players; from Leaves' own download API, checked against its SHA-256) and **Kindling** (a Leaf fork whose world
+  generation keeps up with elytras). Kindling's jar starts through Leaf's launcher, which stops on the very first
+  start to write `config/leaf-loader.yml`: the app writes that file with the launcher's defaults, so the first run
+  goes straight to the server.
+- **Folia forks**: **Luminol** (survival and anarchy, with Folia fixes), **Canvas** (from CanvasMC's build API),
+  **Tessera** and **EtheriumMC** (also runs Spigot plugins).
+- **Folia + a Java agent**: **FoliaForAll** and **UniversalFolia** install Folia and put the agent from Modrinth
+  (checked against its SHA-1) in `plugins/`; `-javaagent:plugins/<jar>` is added to the start command, so most
+  Paper plugins load. Only Minecraft versions the agent supports are offered.
+- Gale, Luminol, Tessera, EtheriumMC and Kindling come from their GitHub releases: the Minecraft version is read
+  from each file name (or the tag), the server jar is picked over API / sources jars, and the file is checked
+  against GitHub's SHA-256, a `.sha256` file next to it or the hash in the release notes. Projects that only
+  publish pre-releases (Kindling, Tessera) are listed anyway and say so. Canvas' builds publish no checksum,
+  which the log says.
+- **Bedrock**: **LiteLoaderBDS** (LeviLamina's predecessor; each release runs on the one old BDS it was built for,
+  read from the release itself, e.g. 2.16.2 → BDS 1.20.30.02; PeEditor makes `bedrock_server_mod.exe`) and
+  **BDSX** (BDS + JavaScript/TypeScript plugins: the app downloads a portable Node.js 20 checked against
+  `SHASUMS256.txt`, gets BDSX and lets its installer download its BDS; it starts through `bdsx.bat`, and the
+  dashboard reads its settings, lists and worlds from `bedrock_server/`). Both are Windows only.
+- Each new type has its own 3D animation: Gale's pinwheel in the wind, a leaves block shedding leaves, Luminol's
+  lantern, a canvas being painted, mosaic tiles setting into Tessera's panel, EtheriumMC's crystal in two rings,
+  Kindling's sticks catching fire, plugin cubes joining a leaf (FoliaForAll), a globe with a leaf in orbit
+  (UniversalFolia), a feather landing on bedrock (LiteLoaderBDS) and a Node.js hexagon docking on it (BDSX).
+- The dashboard treats every new Java type as a Paper-family server (TPS, plugin list, Modrinth plugins for
+  Paper or Folia as fits), and the warnings on the version page explain the Folia, agent, pre-release and old
+  Bedrock version caveats.
+- README: the developer is Korean.
+
+**🏅 A first in this project's history: a failing test.** Before this release, `pytest` on the developer's PC
+said `2 failed, 164 passed` — the first test failure the project has ever had. Two new tests expected the
+English words "pre-release" and "experimental" in build labels, but on a PC whose app language is Korean those
+labels are, correctly, "테스트판" and "실험적". The app was right and the tests were wrong: they now compare with
+the translated text, and pass in all five languages. Nothing was released until they did.
+
+> 🇰🇷 이 프로젝트 역사상 첫 번째 테스트 실패가 나왔습니다 (2 failed, 164 passed). 앱이 한국어라 빌드 이름이
+> "테스트판", "실험적"으로 제대로 번역됐는데, 새 테스트가 영어 단어를 기대했던 것이 원인입니다. 앱이 아니라 테스트가
+> 틀렸고, 이제 5개 언어 모두에서 통과합니다. 고친 다음에 출시했습니다.
+
+## 2.0.2.1
+
+- **Pufferfish** (a Paper fork tuned for big servers; Paper plugins work) is a new plugin server type.
+  Versions 1.17.1 – 1.21.10 and their builds come from Pufferfish's Jenkins (one job per Minecraft line, the
+  version read from each build's file name); it installs and runs like Paper, with the TPS / plugin
+  commands of the dashboard and Paper/Spigot/Bukkit plugins from Modrinth. It has its own 3D animation: a
+  pufferfish swims in, puffs up into a spiky ball and lets the air out again. Its Jenkins publishes no
+  checksum, which the install log says.
+
 ## 2.0.2
 
 **Security: every downloaded program is checked before it is used.**

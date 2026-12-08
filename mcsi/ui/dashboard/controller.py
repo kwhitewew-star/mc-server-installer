@@ -28,7 +28,8 @@ EXTRA_COMMANDS = {
 }
 
 
-BUKKIT = ("paper", "purpur", "spigot", "bukkit", "folia", "pufferfish", "leaf")
+BUKKIT = ("paper", "purpur", "spigot", "bukkit", "folia", "pufferfish", "leaf",
+          "gale", "leaves", "kindling", "luminol", "canvas", "tessera", "etheriummc", "foliaforall", "universalfolia")
 
 
 # ------------------------------------------------------------------ one server: process + log + automation

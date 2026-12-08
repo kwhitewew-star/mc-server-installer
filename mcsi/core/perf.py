@@ -11,7 +11,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Optional
 
-BUKKIT = ("paper", "purpur", "spigot", "bukkit", "folia", "pufferfish", "leaf", "mohist", "youer", "arclight",
+BUKKIT = ("paper", "purpur", "spigot", "bukkit", "folia", "pufferfish", "leaf", "gale", "leaves", "kindling", "luminol", "canvas", "tessera", "etheriummc", "foliaforall", "universalfolia", "mohist", "youer", "arclight",
           "banner")
 # Paper / Spigot `tps`:        TPS from last 1m, 5m, 15m: *20.0, 19.98, 20.0
 PAPER_TPS = re.compile(r"TPS from last 1m, 5m, 15m:\s*\*?([\d.]+)")

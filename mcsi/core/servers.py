@@ -481,7 +481,8 @@ def add_addon_file(server: Server, src: Path) -> Path:
             z.extractall(d)
         return d
     if not dirs:
-        kind = "plugin" if server.kind in ("paper", "purpur", "folia", "spigot", "bukkit", "leaf", "pufferfish") \
+        kind = "plugin" if server.kind in ("paper", "purpur", "folia", "spigot", "bukkit", "leaf", "pufferfish",
+                                                  "gale", "leaves", "kindling", "luminol", "canvas", "tessera", "etheriummc", "foliaforall", "universalfolia") \
             else "mod"
         d = server.folder / ("plugins" if kind == "plugin" else "mods")
     else:
