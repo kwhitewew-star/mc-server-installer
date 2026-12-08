@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.2.1
+
+- **Pufferfish** (a Paper fork tuned for big servers; Paper plugins work) is a new plugin server type.
+  Versions 1.17.1 – 1.21.10 and their builds come from Pufferfish's Jenkins (one job per Minecraft line, the
+  version read from each build's file name); it installs and runs like Paper, with the TPS / plugin
+  commands of the dashboard and Paper/Spigot/Bukkit plugins from Modrinth. It has its own 3D animation: a
+  pufferfish swims in, puffs up into a spiky ball and lets the air out again. Its Jenkins publishes no
+  checksum, which the install log says.
+
 ## 2.0.2
 
 **Security: every downloaded program is checked before it is used.**

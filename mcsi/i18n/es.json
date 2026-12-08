@@ -1439,5 +1439,7 @@
  "{0} has no valid checksum, so it is not installed.": "{0} no tiene una suma de comprobación válida, así que no se instala.",
  "{0}: checked against Go's checksum database": "{0}: comprobado con la base de sumas de Go",
  "{0}: checked against its published SHA-256": "{0}: comprobado con su SHA-256 publicado",
- "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: no tiene suma de comprobación publicada; descargado solo por HTTPS"
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: no tiene suma de comprobación publicada; descargado solo por HTTPS",
+ "No {0} build for Minecraft {1}.": "No hay compilación de {0} para Minecraft {1}.",
+ "Paper fork for big servers. Paper plugins work": "Fork de Paper para servidores grandes. Plugins de Paper"
 }

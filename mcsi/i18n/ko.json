@@ -1439,5 +1439,7 @@
  "{0} has no valid checksum, so it is not installed.": "{0}에 올바른 체크섬이 없어서 설치하지 않아요.",
  "{0}: checked against Go's checksum database": "{0}: Go 체크섬 데이터베이스로 확인함",
  "{0}: checked against its published SHA-256": "{0}: 공개된 SHA-256으로 확인함",
- "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 공개된 체크섬이 없어서 HTTPS로만 받았어요"
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 공개된 체크섬이 없어서 HTTPS로만 받았어요",
+ "No {0} build for Minecraft {1}.": "마인크래프트 {1}용 {0} 빌드가 없어요.",
+ "Paper fork for big servers. Paper plugins work": "대형 서버용 Paper 포크. Paper 플러그인 사용"
 }

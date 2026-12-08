@@ -12,10 +12,10 @@ router's port and starts the server once to check that it works.
 
 ## Features
 
-- **16 server types**: Vanilla, Paper, Purpur, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
+- **17 Java Edition server types**: Vanilla, Paper, Purpur, Pufferfish, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
   Forge, NeoForge · hybrids Mohist, Youer, Arclight, Banner.
   Version and build lists come live from each project's official API (Mojang, PaperMC Fill v3, Purpur,
-  Fabric/Quilt meta, Forge/NeoForge Maven, MohistMC, GitHub releases).
+  Fabric/Quilt meta, Forge/NeoForge Maven, MohistMC, Pufferfish Jenkins, GitHub releases).
 - **7 Bedrock Edition server types** (players on phones, consoles and Windows; pick Java or Bedrock on the start page): Mojang's official
   **Bedrock Dedicated Server**, **LeviLamina** (BDS + mod loader, through its `lip` package manager; Windows),
   **Endstone** (BDS + Python/C++ plugins, in its own Python made by `uv`), **PocketMine-MP** (with

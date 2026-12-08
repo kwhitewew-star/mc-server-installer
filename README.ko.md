@@ -11,7 +11,7 @@
 
 ## 기능
 
-- **서버 16종**: Vanilla, Paper, Purpur, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
+- **자바 에디션 서버 17종**: Vanilla, Paper, Purpur, Pufferfish, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
   Forge, NeoForge · 하이브리드 Mohist, Youer, Arclight, Banner.
   버전과 빌드 목록은 각 프로젝트의 공식 API에서 실시간으로 받아옵니다.
 - **베드락 에디션 서버 7종** (폰·콘솔·윈도우 플레이어용, 시작 화면에서 자바/베드락 선택): Mojang 공식 **Bedrock Dedicated Server**,

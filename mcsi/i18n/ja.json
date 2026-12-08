@@ -1439,5 +1439,7 @@
  "{0} has no valid checksum, so it is not installed.": "{0} には有効なチェックサムがないため、インストールしません。",
  "{0}: checked against Go's checksum database": "{0}: Go のチェックサムデータベースで確認済み",
  "{0}: checked against its published SHA-256": "{0}: 公開されている SHA-256 で確認済み",
- "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: チェックサムが公開されていないため、HTTPS のみでダウンロードしました"
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: チェックサムが公開されていないため、HTTPS のみでダウンロードしました",
+ "No {0} build for Minecraft {1}.": "Minecraft {1} 用の {0} ビルドがありません。",
+ "Paper fork for big servers. Paper plugins work": "大規模サーバー向け Paper フォーク。Paper プラグイン可"
 }

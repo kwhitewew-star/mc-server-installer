@@ -16,6 +16,7 @@ from .versions import at_least, is_release, required_java, sort_versions
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 FILL = "https://fill.papermc.io/v3/projects"
 PURPUR = "https://api.purpurmc.org/v2/purpur"
+PUFFERFISH_CI = "https://ci.pufferfish.host"
 FABRIC_META = "https://meta.fabricmc.net/v2"
 QUILT_META = "https://meta.quiltmc.org/v3"
 BABRIC_META = "https://meta.babric.glass-launcher.net/v2"
@@ -203,6 +204,62 @@ class Purpur(Provider):
             pass
         ctx.log(_("Purpur {0} build #{1}").format(mc, b))
         ctx.download(f"{PURPUR}/{mc}/{b}/download", ctx.folder / "server.jar", md5=md5)
+        return Launch("jar", jar="server.jar")
+
+
+class Pufferfish(Provider):
+    """Pufferfish (a Paper fork for big servers). Builds come from its Jenkins: one job per Minecraft line
+    (Pufferfish-1.21, ...), the version is in each build's file name."""
+
+    _cache: tuple = (0.0, {})
+
+    def _builds(self) -> dict[str, list[tuple[int, str, bool]]]:
+        """Minecraft version -> [(build number, artifact path, newest of its job)], newest first (kept 5 min)."""
+        import time
+        if time.time() - Pufferfish._cache[0] < 300:
+            return Pufferfish._cache[1]
+        out = self._fetch()
+        Pufferfish._cache = (time.time(), out)
+        return out
+
+    def _fetch(self) -> dict:
+        jobs = get_json(f"{PUFFERFISH_CI}/api/json?tree=jobs%5Bname%5D").get("jobs", [])
+        out: dict[str, list] = {}
+        for j in jobs:
+            name = j.get("name", "")
+            if not re.fullmatch(r"Pufferfish-1\.\d+", name):       # skip the Pufferfish-Purpur jobs
+                continue
+            data = get_json(f"{PUFFERFISH_CI}/job/{name}/api/json?tree=builds%5Bnumber,result,"
+                            "artifacts%5BfileName,relativePath%5D%5D%7B0,40%7D")
+            first = True
+            for b in data.get("builds", []):
+                if b.get("result") != "SUCCESS":
+                    continue
+                jar = next((a for a in b.get("artifacts", []) if a["fileName"].endswith(".jar")
+                            and "javadoc" not in a["fileName"] and "sources" not in a["fileName"]), None)
+                m = re.search(r"(\d+\.\d+(?:\.\d+)?)-R0", jar["fileName"]) if jar else None
+                if not m:
+                    continue
+                out.setdefault(m.group(1), []).append((int(b["number"]), f"{name}/{b['number']}/artifact/"
+                                                      f"{jar['relativePath']}", first))
+                first = False
+        return out
+
+    def list_versions(self, snapshots):
+        return sort_versions(list(self._builds()))
+
+    def list_builds(self, mc):
+        bs = self._builds().get(mc, [])
+        return [Build(str(n), f"#{n}", i == 0) for i, (n, _p, _l) in enumerate(bs)]
+
+    def install(self, ctx, mc, build):
+        bs = self._builds().get(mc, [])
+        if not bs:
+            raise NetError(_("No {0} build for Minecraft {1}.").format("Pufferfish", mc))
+        n, path, _l = next((b for b in bs if str(b[0]) == build), bs[0])
+        ctx.log(_("{0} {1} build #{2}").format("Pufferfish", mc, n))
+        ctx.download(f"{PUFFERFISH_CI}/job/{path}", ctx.folder / "server.jar")
+        ctx.log(_("{0}: no checksum is published for it; downloaded over HTTPS only").format("Pufferfish"))
         return Launch("jar", jar="server.jar")
 
 
@@ -568,6 +625,8 @@ PROVIDERS: dict[str, Provider] = {p.key: p for p in [
     Vanilla("vanilla", "Vanilla", _("Official Mojang server. As vanilla as it gets"), "vanilla", "#34d399", _("Official")),
     Paper("paper", "Paper", _("The standard plugin server. Fast and stable"), "plugin", "#60a5fa", _("Recommended")),
     Purpur("purpur", "Purpur", _("Based on Paper, with more fun features and options"), "plugin", "#c084fc"),
+    Pufferfish("pufferfish", "Pufferfish", _("Paper fork for big servers. Paper plugins work"), "plugin",
+               "#fb7185", _("Performance")),
     Folia("folia", "Folia", _("Multithreaded Paper for huge servers (check plugin support)"), "plugin", "#38bdf8", _("Advanced")),
     Spigot("spigot", "Spigot", _("Classic plugin server, built locally with BuildTools"), "plugin", "#fb923c",
            _("Needs Git"), needs_git=True),

@@ -1439,5 +1439,7 @@
  "{0} has no valid checksum, so it is not installed.": "{0} 没有有效的校验和，因此不会安装。",
  "{0}: checked against Go's checksum database": "{0}: 已通过 Go 校验和数据库校验",
  "{0}: checked against its published SHA-256": "{0}: 已通过公布的 SHA-256 校验",
- "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 未公布校验和，仅通过 HTTPS 下载"
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 未公布校验和，仅通过 HTTPS 下载",
+ "No {0} build for Minecraft {1}.": "没有适用于 Minecraft {1} 的 {0} 构建。",
+ "Paper fork for big servers. Paper plugins work": "面向大型服务器的 Paper 分支，兼容 Paper 插件"
 }

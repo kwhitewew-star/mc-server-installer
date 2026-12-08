@@ -16,6 +16,7 @@ API = "https://api.modrinth.com/v2"
 PLUGIN_LOADERS = {
     "paper": ["paper", "spigot", "bukkit"],
     "purpur": ["purpur", "paper", "spigot", "bukkit"],
+    "pufferfish": ["paper", "spigot", "bukkit"],
     "folia": ["folia"],
     "spigot": ["spigot", "bukkit"],
     "bukkit": ["bukkit"],

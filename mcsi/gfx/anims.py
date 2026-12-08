@@ -6,7 +6,7 @@ ANIM_ID = {"vanilla": 1, "paper": 2, "purpur": 3, "folia": 4, "spigot": 5, "bukk
            "banner": 15, "legacyfabric": 7,
            # Bedrock Edition servers
            "bds": 16, "levilamina": 17, "endstone": 18, "pocketmine": 19, "powernukkitx": 20, "nukkitmot": 21,
-           "dragonfly": 22,
+           "dragonfly": 22, "pufferfish": 23,
            # limited-time event loaders (core/events.py)
            "ev_halloween": 30, "ev_christmas": 31, "ev_newyear": 32, "ev_valentine": 33, "ev_aprilfools": 34}
 ANIM_DUR = {"paper": 2.1, "ev_halloween": 4.6, "ev_christmas": 5.0, "ev_newyear": 5.0, "ev_valentine": 4.4,
@@ -28,6 +28,7 @@ ANIM_BURST = {
     "pocketmine": (0.5, (0.35, -0.15, 0.0)),
     "powernukkitx": (0.6, (0.0, 0.0, 0.0)),
     "nukkitmot": (0.55, (0.0, 0.85, 0.0)),
+    "pufferfish": (0.42, (0.0, 0.0, 0.0)),
     # several bursts: a list of (time, offset)
     "ev_halloween": (0.62, (0.0, 0.0, 0.0)),
     "ev_christmas": (0.8, (0.0, 1.05, 0.0)),
@@ -699,6 +700,36 @@ vec2 mapAnimLocal(vec3 q) {
             float wd = sdEllipsoid(w - vec3(0.0, 0.0, 0.55), vec3(0.16, 0.014, 0.5)) * sh;
             if (wd < r.x) { r = vec2(wd, 72.0); gL = w; }
         }
+    } else if (uAnim == 23) {                           // Pufferfish: swims in, puffs up into a spiky ball, deflates
+        float sh = smoothstep(0.0, 0.08, t) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float k = easeOut(seg(t, 0.0, 0.35));
+        vec3 c = mix(vec3(-3.2, 0.5, 0.6), vec3(0.0), k) + vec3(0.0, sin(uTime * 2.0) * 0.08, 0.0);
+        vec3 l = (q - c) / sh;
+        if (length(l) > 2.0) return vec2((length(l) - 1.8) * sh, 0.0);
+        float puff = easeOutBack(seg(t, 0.36, 0.48)) * (1.0 - easeOut(seg(t, 0.72, 0.86)));
+        l.xz *= rot(mix(0.7, -0.45, k) + puff * 0.4);
+        vec3 rad = mix(vec3(0.58, 0.38, 0.4), vec3(0.78), puff);
+        float body = sdEllipsoid(l, rad);
+        vec3 n = normalize(l + vec3(1e-4));
+        float th = atan(n.z, n.x), ph = acos(clamp(n.y, -1.0, 1.0));
+        float sp = pow(abs(sin(th * 5.0) * sin(ph * 6.0)), 8.0) * smoothstep(0.2, 0.6, sin(ph));
+        body = (body - puff * 0.3 * sp) * 0.6;
+        r = vec2(body * sh, 73.0); gL = l; gK = puff;
+        float fs = 1.0 - puff * 0.6;                    // fins fold in while puffed
+        vec3 tl = l - vec3(-rad.x - 0.12 * fs, 0.0, 0.0);
+        tl.xy *= rot(sin(uTime * 9.0) * 0.25);
+        float tail = sdBox(tl, vec3(0.13 * fs, 0.22 * fs, 0.02)) - 0.02;
+        vec3 fl = l - vec3(0.1, -0.05, 0.0);
+        fl.z = abs(fl.z) - rad.z;
+        fl.xz *= rot(0.5 + sin(uTime * 12.0) * 0.3);
+        float fins = sdBox(fl, vec3(0.1 * fs, 0.08 * fs, 0.015)) - 0.01;
+        float fd = min(tail, fins);
+        if (fd * sh < r.x) { r = vec2(fd * sh, 75.0); gL = l; }
+        vec3 el = l - vec3(rad.x * 0.62, rad.y * 0.35, 0.0);
+        el.z = abs(el.z) - rad.z * 0.62;
+        float eye = length(el) - 0.075;
+        if (eye * sh < r.x) { r = vec2(eye * sh, 74.0); gL = el; }
     }
     return r;
 }
@@ -885,6 +916,19 @@ vec3 bedrockTex(vec3 l, float h) {
     return mix(c, vec3(0.24), 0.35 * n2) * (face == 3 ? 0.7 : 1.0);
 }
 
+vec3 pufferMat(float m, vec3 l, out float metal, out float emis) {
+    metal = 0.0; emis = 0.0;
+    if (m < 73.5) {                                     // body: yellow, spotted back, pale belly
+        vec3 c = vec3(0.98, 0.78, 0.22);
+        float spot = step(0.78, h1(floor(l.x * 9.0) + floor(l.z * 9.0) * 13.0, floor(l.y * 9.0)));
+        c = mix(c, vec3(0.62, 0.45, 0.16), spot * step(0.0, l.y));
+        c = mix(c, vec3(0.97, 0.93, 0.8), smoothstep(0.0, -0.2, l.y));
+        return c;
+    }
+    if (m < 74.5) { metal = 0.9; return vec3(0.02); }  // eyes
+    return vec3(1.0, 0.55, 0.2);                        // fins
+}
+
 vec3 bedrockMat(float m, vec3 l, out float metal, out float emis) {
     metal = 0.0; emis = 0.0; gCloth = 0.0;
     if (m < 60.5) return bedrockTex(l, 0.52);
@@ -932,6 +976,7 @@ vec3 bedrockMat(float m, vec3 l, out float metal, out float emis) {
         metal = 0.7;
         return mix(vec3(0.08, 0.55, 0.6), vec3(0.04, 0.25, 0.3), step(0.6, fract(l.x * 7.0)));
     }
+    if (m > 72.5) return pufferMat(m, l, metal, emis);
     emis = 0.35; metal = 0.5;                           // wings: pale, iridescent
     return mix(vec3(0.75, 0.9, 1.0), vec3(0.9, 0.75, 1.0), 0.5 + 0.5 * sin(l.z * 9.0 + l.x * 7.0));
 }

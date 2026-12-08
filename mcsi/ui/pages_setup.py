@@ -136,7 +136,7 @@ class ServerPage(Page):
         super().__init__(st)
         self.group = QButtonGroup(self)
         self.cards = {}
-        icons = {"vanilla": "V", "paper": "P", "purpur": "Pu", "folia": "Fo", "spigot": "S", "bukkit": "B",
+        icons = {"vanilla": "V", "paper": "P", "purpur": "Pu", "pufferfish": "Pf", "folia": "Fo", "spigot": "S", "bukkit": "B",
                  "fabric": "F", "quilt": "Q", "babric": "β", "legacyfabric": "LF", "forge": "Fg", "neoforge": "N",
                  "mohist": "M", "youer": "Y", "arclight": "A", "banner": "Bn", "bds": "BE", "levilamina": "LL",
                  "endstone": "Es", "pocketmine": "PM", "powernukkitx": "PX", "nukkitmot": "NM", "dragonfly": "Df"}
