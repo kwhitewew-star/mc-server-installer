@@ -414,9 +414,15 @@ class Dashboard(QWidget):
             self._status_line()
 
     def _kill(self):
-        if self.ctl and QMessageBox.question(
-                self, _("Force stop"), _("Force stop ends Java without saving the world. Use it only when the "
-                                         "server does not respond to Stop. Continue?")) == QMessageBox.StandardButton.Yes:
+        if not self.ctl:
+            return
+        if S.is_bedrock(self.ctl.server):
+            text = _("Force stop ends the server program without saving the world. Use it only when the server "
+                     "does not respond to Stop. Continue?")
+        else:
+            text = _("Force stop ends Java without saving the world. Use it only when the "
+                     "server does not respond to Stop. Continue?")
+        if QMessageBox.question(self, _("Force stop"), text) == QMessageBox.StandardButton.Yes:
             self.ctl.kill()
 
     def _more(self):

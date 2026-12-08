@@ -311,6 +311,10 @@ class SpeedTab(Tab):
         else:
             rss = st.get("rss", 0) / 1073741824 if st else None
             why = c.runner.heap_error
+        if not (st and "heap" in st) and S.is_bedrock(c.server) and not ram_gb:   # native / PHP / Go: no Java
+            self.t_mem.set(f"{rss:.1f} GB" if rss else "—", _("used by the server"))
+            self.t_mem.setToolTip(_("Memory the server program uses right now."))
+        elif not (st and "heap" in st):
             sub = _("held by Java · limit {0} GB").format(int(ram_gb)) if ram_gb else ""
             if why.startswith("no jcmd"):
                 sub = _("held by Java · this Java has no jcmd")

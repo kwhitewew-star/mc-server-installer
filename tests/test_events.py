@@ -1,6 +1,7 @@
 """Event loaders and the update check (offline)."""
 
 import json
+from pathlib import Path
 import subprocess
 from datetime import date
 
@@ -38,7 +39,8 @@ def test_merge_remote(monkeypatch):
     monkeypatch.setattr(ev, "get_language", lambda: "en")      # independent of the language in the user's config
     remote = [
         {"key": "halloween", "windows": [[10, 1, 10, 31]], "sha256": "ab" * 32},      # changed dates
-        {"key": "snow", "name": "Snow Loader", "desc": {"en": "Snow!", "ko": "눈!"}, "windows": [[1, 10, 1, 12]]},
+        {"key": "snow", "name": "Snow Loader", "desc": {"en": "Snow!", "ko": "눈!"}, "windows": [[1, 10, 1, 12]],
+         "sha256": "cd" * 32},
         {"key": "ufo", "disabled": True},
         {"key": "broken", "windows": [[1, 2]]},                                          # ignored
         "nonsense",
@@ -90,7 +92,8 @@ def test_custom_release_tag():
 
 def test_cache_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(ev, "CACHE", tmp_path / "c.json")
-    monkeypatch.setattr(ev, "get_json", lambda *a, **k: {"events": [{"key": "extra", "windows": [[5, 5, 5, 5]]}]})
+    monkeypatch.setattr(ev, "get_json", lambda *a, **k: {"events": [{"key": "extra", "windows": [[5, 5, 5, 5]],
+                                                                         "sha256": "ef" * 32}]})
     assert any(e.key == "extra" for e in ev.fetch())
     monkeypatch.setattr(ev, "get_json", lambda *a, **k: (_ for _ in ()).throw(ev.NetError("offline")))
     assert any(e.key == "extra" for e in ev.fetch())               # from the cache
@@ -124,3 +127,58 @@ def test_latest_ignores_older_and_prerelease(monkeypatch):
     assert update.latest() is None
     monkeypatch.setattr(update, "get_json", lambda *a, **k: {"tag_name": "v99.0.0", "prerelease": True})
     assert update.latest() is None
+
+
+# ---------------------------------------------------------------- checksums (2.0.2)
+def test_bundled_jars_match_their_pinned_checksums():
+    for e in ev.BUILTIN:
+        assert ev.SHA256_RE.match(e.sha256) and e.sha256 == ev.PINNED[e.jar]
+        assert ev.bundled_ok(e.jar), e.jar
+
+
+def test_remote_entries_need_a_checksum_and_safe_names():
+    out = {e.key: e for e in ev.merge([
+        {"key": "nosum", "windows": [[1, 1, 1, 2]]},                                     # new jar, no checksum
+        {"key": "badsum", "windows": [[1, 1, 1, 2]], "sha256": "xyz"},
+        {"key": "evil", "windows": [[1, 1, 1, 2]], "sha256": "ab" * 32, "jar": "../../evil.jar"},
+        {"key": "eviltag", "windows": [[1, 1, 1, 2]], "sha256": "ab" * 32, "tag": "../x"},
+        {"key": "christmas", "jar": "other.jar", "windows": [[12, 1, 12, 2]]},             # new jar for a built-in
+        {"key": "halloween", "windows": [[10, 1, 10, 31]]},                               # dates only
+    ])}
+    assert not {"nosum", "badsum", "evil", "eviltag"} & set(out)
+    assert out["christmas"].jar == "jingle-loader.jar"                # the unchecked change was not taken
+    assert out["halloween"].sha256 == ev.PINNED["pumpkin-loader.jar"]
+
+
+def test_a_jar_that_fails_its_check_is_never_installed(tmp_path, monkeypatch):
+    e = ev.Event("snow", "Snow Loader", "", "#fff", "*", [[1, 1, 1, 2]], "snow-loader.jar", sha256="ab" * 32)
+
+    def tampered(url, dest, sha256="", **k):                         # a download that ignores the checksum
+        Path(dest).write_bytes(b"not the real jar")
+    monkeypatch.setattr(ev, "download", tampered)
+    try:
+        ev.get_jar(e, tmp_path / "snow-loader.jar")
+        raise AssertionError("an unchecked jar was installed")
+    except ev.NetError:
+        pass
+    assert not (tmp_path / "snow-loader.jar").exists()
+    e.sha256 = ""
+    try:
+        ev.get_jar(e, tmp_path / "snow-loader.jar")
+        raise AssertionError("a jar without a checksum was installed")
+    except ev.ChecksumError:
+        pass
+
+
+def test_a_changed_bundled_copy_is_not_used(tmp_path, monkeypatch):
+    fake = tmp_path / "events"
+    fake.mkdir()
+    (fake / "pumpkin-loader.jar").write_bytes(b"changed")
+    monkeypatch.setattr(ev, "BUNDLED", fake)
+    monkeypatch.setattr(ev, "download", lambda *a, **k: (_ for _ in ()).throw(ev.NetError("offline")))
+    try:
+        ev.get_jar(by_key("halloween"), tmp_path / "p.jar")
+        raise AssertionError("a changed bundled jar was used")
+    except ev.NetError:
+        pass
+    assert not (tmp_path / "p.jar").exists()

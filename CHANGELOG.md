@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.2
+
+**Security: every downloaded program is checked before it is used.**
+
+- **Event loaders.** The SHA-256 of each jar shipped with the app is now built into it, and a jar is only
+  installed after it matched: the bundled copy against that pinned hash, a downloaded one against the hash
+  in `events.json`. Before, a remote event without a checksum was downloaded unchecked. Now a new event must
+  come with a valid SHA-256, a remote entry cannot swap a built-in loader's jar without one, file and release
+  names that could point outside their folder (`../`) are refused, and a jar that fails its check is
+  deleted instead of installed (also a changed bundled copy). The install log shows the checked hash.
+  `scripts/build_events.py` says when a rebuilt jar needs its pinned hash updated.
+- **Bedrock downloads.** lip is checked against its `SHA256SUMS`, uv against its `.sha256` file, the Go
+  toolchain against Go's checksum database (sum.golang.org, the same check `go` makes), and PocketMine-MP,
+  its PHP and PowerNukkitX against the SHA-256 GitHub keeps for each release file. BDS was already checked;
+  Dragonfly's libraries are checked by Go and Endstone's by uv. Nukkit-MOT's Jenkins publishes no checksum:
+  the log says so. A mismatch stops the install and the file is not kept.
+
+**Bedrock wording.** Force stop on a Bedrock server no longer says it "ends Java", the memory gauge and the
+Performance tab show the server program's memory (it has no Java limit) instead of "held by Java" or 0, the
+first install step is "Checking the system" when no Java is involved, and the Java port check no longer
+blocks the Bedrock steps.
+
 ## 2.0.1
 
 Bedrock servers get what Java servers already had.

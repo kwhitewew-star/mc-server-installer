@@ -829,7 +829,8 @@ class MainWindow(QWidget):
         hints = {"server": "", "version": "",
                  "summary": "" if self.st.eula or self.st.event else _("You must accept the EULA to install")}
         from ..core import ports
-        perr = [] if self.st.event or key not in ("resource", "summary") else ports.problems(self.st.values)[0]
+        be = bedrock(self.st.server)
+        perr = [] if self.st.event or be or key not in ("resource", "summary") else ports.problems(self.st.values)[0]
         if perr:
             self.hint_lbl.setText(perr[0])
         elif key == "resource" and not pg.can_next():

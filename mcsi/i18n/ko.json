@@ -1428,5 +1428,16 @@
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "마인크래프트 런처로 하는 PC판. 플러그인, 모드, 모드팩.",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "폰, 콘솔, 윈도우, 태블릿. BDS, PocketMine-MP, Nukkit 등.",
  "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "바닐라: BDS. 모드: LeviLamina. 플러그인: Endstone, PocketMine-MP, PowerNukkitX, Nukkit-MOT.",
- "Bedrock commands ({0})": "베드락 명령어 ({0})"
+ "Bedrock commands ({0})": "베드락 명령어 ({0})",
+ "Force stop ends the server program without saving the world. Use it only when the server does not respond to Stop. Continue?": "강제 종료는 월드를 저장하지 않고 서버 프로그램을 끝내요. 정지 버튼에 서버가 응답하지 않을 때만 쓰세요. 계속할까요?",
+ "Go's checksum database has no entry for {0}.": "Go 체크섬 데이터베이스에 {0} 항목이 없어요.",
+ "Memory the server program uses right now.": "서버 프로그램이 지금 쓰고 있는 메모리예요.",
+ "Memory used by the server: {0} (of {1} in this PC)": "서버가 쓰는 메모리: {0} (이 PC 전체 {1} 중)",
+ "SHA-256 checked: {0}": "SHA-256 확인됨: {0}",
+ "used by the server": "서버가 사용 중",
+ "{0} checksum (sha256) mismatch: the file is corrupted. Please try again.": "{0} 체크섬(sha256)이 맞지 않아요: 파일이 손상됐어요. 다시 시도해 주세요.",
+ "{0} has no valid checksum, so it is not installed.": "{0}에 올바른 체크섬이 없어서 설치하지 않아요.",
+ "{0}: checked against Go's checksum database": "{0}: Go 체크섬 데이터베이스로 확인함",
+ "{0}: checked against its published SHA-256": "{0}: 공개된 SHA-256으로 확인함",
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 공개된 체크섬이 없어서 HTTPS로만 받았어요"
 }

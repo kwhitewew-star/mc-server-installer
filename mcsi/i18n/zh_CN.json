@@ -1428,5 +1428,16 @@
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "通过 Minecraft 启动器游玩的 PC 版。插件、模组和整合包。",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "手机、主机、Windows 和平板。BDS、PocketMine-MP、Nukkit 等。",
  "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "原版: BDS。模组: LeviLamina。插件: Endstone、PocketMine-MP、PowerNukkitX 或 Nukkit-MOT。",
- "Bedrock commands ({0})": "基岩版命令 ({0})"
+ "Bedrock commands ({0})": "基岩版命令 ({0})",
+ "Force stop ends the server program without saving the world. Use it only when the server does not respond to Stop. Continue?": "强制停止会在不保存世界的情况下结束服务器程序。仅在服务器不响应停止时使用。继续吗?",
+ "Go's checksum database has no entry for {0}.": "Go 校验和数据库中没有 {0} 的条目。",
+ "Memory the server program uses right now.": "服务器程序当前使用的内存。",
+ "Memory used by the server: {0} (of {1} in this PC)": "服务器使用的内存: {0} (本机共 {1})",
+ "SHA-256 checked: {0}": "SHA-256 已校验: {0}",
+ "used by the server": "服务器正在使用",
+ "{0} checksum (sha256) mismatch: the file is corrupted. Please try again.": "{0} 校验和 (sha256) 不匹配: 文件已损坏。请重试。",
+ "{0} has no valid checksum, so it is not installed.": "{0} 没有有效的校验和，因此不会安装。",
+ "{0}: checked against Go's checksum database": "{0}: 已通过 Go 校验和数据库校验",
+ "{0}: checked against its published SHA-256": "{0}: 已通过公布的 SHA-256 校验",
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: 未公布校验和，仅通过 HTTPS 下载"
 }

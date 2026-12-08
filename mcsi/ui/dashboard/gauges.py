@@ -223,6 +223,13 @@ class CubeRow(QWidget):
             self.mem.setToolTip(_("Memory held by Java: {0} (limit for the game: {1} GB). Java reserves its "
                                   "whole limit early and also needs some memory outside it, so this sits near "
                                   "or a bit above 100%.").format(S.human_size(st["rss"]), ram))
+        elif "rss" in st:                            # no memory limit (Bedrock servers that are not Java)
+            import psutil
+            total = psutil.virtual_memory().total or 1
+            frac = st["rss"] / total
+            self.mem.set(frac, f"{min(100, frac * 100):.0f}/100", True)
+            self.mem.setToolTip(_("Memory used by the server: {0} (of {1} in this PC)").format(
+                S.human_size(st["rss"]), S.human_size(total)))
         else:
             self.mem.set(0, "0/100" if not alive else "—", alive)
             self.mem.setToolTip(_("Memory: {0} of {1} GB").format("0", ram or "?"))

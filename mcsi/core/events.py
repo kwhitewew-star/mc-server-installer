@@ -8,6 +8,11 @@ The list is built in, and can be extended without a new app release: ``events.js
 the repository's ``events`` GitHub release, and every loader has its own release (``event-<key>``)
 holding its jar. Remote entries replace or add to the built-in ones. If the download fails, the jar
 bundled with the app is used.
+
+Every jar is checked before it is used: the bundled ones against the SHA-256 pinned below (built into the
+app), downloaded ones against the SHA-256 in events.json. An entry without a valid SHA-256, or with a file
+or release name that could point outside its folder, is ignored, and a jar that fails its check is never
+installed.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import date
@@ -29,6 +35,18 @@ DOWNLOAD = f"https://github.com/{REPO}/releases/download/"
 EVENTS_URL = DOWNLOAD + "events/events.json"
 CACHE = APP_DIR / "events_cache.json"
 BUNDLED = Path(__file__).resolve().parents[1] / "assets" / "events"
+# SHA-256 of the jars shipped with the app (scripts/build_events.py rebuilds them byte for byte).
+PINNED = {
+    "pumpkin-loader.jar": "504a1fbf398ffee1b40443fe411bff1924a2b2c49be765966eff56711e45e5d2",
+    "jingle-loader.jar": "07eef92d2650731c3f8ca11ff2d69a5a7bb15782b15c7d5cf5c8745477b12ab3",
+    "firework-loader.jar": "592968f180e82822f7f94a6034a1ad1679dffefd0d6102c62b10072d9c19dd21",
+    "cocoa-loader.jar": "308eda7d5bdc1b77eca505783cdbc3776437aaa02b2de3539c6b3f26cda9b60a",
+    "prank-loader.jar": "b963502794d15f1b0974b2113087c5e4f80d83d82129b8ba8885125479db5172",
+    "ufo-loader.jar": "f420a41d7a04767e8245d79a3f192a5b1a4acf0fc180b726a91179ab9318ef74",
+}
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+JAR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.jar$")       # a plain file name, nothing like ../
+TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 
 
 @dataclass
@@ -115,6 +133,14 @@ BUILTIN = [
 ]
 
 
+for _e in BUILTIN:
+    _e.sha256 = PINNED[_e.jar]
+
+
+class ChecksumError(NetError):
+    """A jar did not match its SHA-256: it is not used."""
+
+
 def _localized(v, fallback: str) -> str:
     if isinstance(v, dict):
         return str(v.get(get_language()) or v.get("en") or fallback)
@@ -124,6 +150,17 @@ def _localized(v, fallback: str) -> str:
 def _from_json(d: dict, base: Event | None) -> Event | None:
     try:
         key = str(d["key"])
+        jar = str(d.get("jar") or (base.jar if base else f"{key}-loader.jar"))
+        sha = str(d.get("sha256") or "").strip().lower()
+        tag = str(d.get("tag") or (base.tag if base else ""))
+        if not JAR_RE.match(jar) or (tag and not TAG_RE.match(tag)) or not TAG_RE.match(key):
+            return None                                  # a name that could leave its folder or release
+        if sha and not SHA256_RE.match(sha):
+            return None
+        if not sha:
+            if base is None or jar != base.jar:
+                return None                              # a new jar must come with its checksum
+            sha = base.sha256                            # same jar as built in: keep the pinned checksum
         e = Event(
             key=key,
             name=str(d.get("name") or (base.name if base else key)),
@@ -131,12 +168,12 @@ def _from_json(d: dict, base: Event | None) -> Event | None:
             accent=str(d.get("accent") or (base.accent if base else "#a78bfa")),
             icon=str(d.get("icon") or (base.icon if base else "★")),
             windows=[list(map(int, w)) for w in d.get("windows") or (base.windows if base else [])],
-            jar=str(d.get("jar") or (base.jar if base else f"{key}-loader.jar")),
-            sha256=str(d.get("sha256") or ""),
+            jar=jar,
+            sha256=sha,
             console_color=str(d.get("console_color") or (base.console_color if base else "0F")),
             headline=_localized(d.get("headline"), base.headline if base else ""),
             fx=str(d.get("fx") or (base.fx if base else "")),
-            tag=str(d.get("tag") or (base.tag if base else "")),
+            tag=tag,
         )
         if not e.windows or any(len(w) != 4 for w in e.windows):
             return None
@@ -193,21 +230,41 @@ def _sha256(p: Path) -> str:
     return h.hexdigest()
 
 
+def bundled_ok(jar: str) -> bool:
+    """Is the copy shipped with the app present and unchanged?"""
+    local = BUNDLED / jar
+    return jar in PINNED and local.is_file() and _sha256(local) == PINNED[jar]
+
+
 def get_jar(e: Event, dest: Path, log=lambda m: None) -> str:
-    """Put the event jar at ``dest``. Uses the bundled copy when it matches, otherwise downloads it."""
-    local = BUNDLED / e.jar
-    if local.is_file() and (not e.sha256 or _sha256(local) == e.sha256):
-        shutil.copyfile(local, dest)
+    """Put the event jar at ``dest``, checked: the bundled copy when it is the expected jar, otherwise a download
+    checked against the SHA-256 from events.json. Raises rather than installing an unchecked jar."""
+    if not SHA256_RE.match(e.sha256 or "") or not JAR_RE.match(e.jar or ""):
+        raise ChecksumError(_("{0} has no valid checksum, so it is not installed.").format(e.name))
+    if bundled_ok(e.jar) and PINNED[e.jar] == e.sha256:
+        _copy_checked(BUNDLED / e.jar, dest, e.sha256)
         return "bundled"
     try:
-        download(e.jar_url, dest, sha256=e.sha256)
+        download(e.jar_url, dest, sha256=e.sha256)            # the download is checked before it is kept
+        if _sha256(dest) != e.sha256:
+            dest.unlink(missing_ok=True)
+            raise ChecksumError(_("{0} checksum (sha256) mismatch: the file is corrupted. Please try again.")
+                                .format(e.jar))
         return "download"
     except Exception as ex:  # offline, GitHub down, checksum mismatch...
-        if local.is_file():
+        if bundled_ok(e.jar):
             log(_("Download failed ({0}), using the copy included with the app").format(ex))
-            shutil.copyfile(local, dest)
+            _copy_checked(BUNDLED / e.jar, dest, PINNED[e.jar])
             return "bundled"
         raise NetError(_("Could not get {0}: {1}").format(e.name, ex)) from ex
+
+
+def _copy_checked(src: Path, dest: Path, sha: str) -> None:
+    shutil.copyfile(src, dest)
+    if _sha256(dest) != sha:
+        dest.unlink(missing_ok=True)
+        raise ChecksumError(_("{0} checksum (sha256) mismatch: the file is corrupted. Please try again.")
+                            .format(dest.name))
 
 
 def install(e: Event, folder: Path, java: str = "java", log=lambda m: None) -> Path:
@@ -216,6 +273,7 @@ def install(e: Event, folder: Path, java: str = "java", log=lambda m: None) -> P
     src = get_jar(e, folder / e.jar, log)
     log(_("{0}: {1} ({2})").format(e.jar, _("downloaded") if src == "download" else _("included with the app"),
                                    e.jar_url if src == "download" else e.release_tag))
+    log(_("SHA-256 checked: {0}").format(e.sha256))
     title = e.name.replace("&", "").replace("|", "")
     java_win = f'"{java}"' if java and java != "java" else "java"
     bat = ["@echo off", "chcp 65001 >nul", f"title {title}", f"color {e.console_color}", "cd /d \"%~dp0\"",

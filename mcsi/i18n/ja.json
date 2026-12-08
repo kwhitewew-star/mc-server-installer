@@ -1428,5 +1428,16 @@
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "Minecraft ランチャーの PC 版。プラグイン、MOD、MOD パック。",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "スマホ、ゲーム機、Windows、タブレット。BDS、PocketMine-MP、Nukkit など。",
  "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "バニラ: BDS。MOD: LeviLamina。プラグイン: Endstone、PocketMine-MP、PowerNukkitX、Nukkit-MOT。",
- "Bedrock commands ({0})": "統合版コマンド ({0})"
+ "Bedrock commands ({0})": "統合版コマンド ({0})",
+ "Force stop ends the server program without saving the world. Use it only when the server does not respond to Stop. Continue?": "強制停止はワールドを保存せずにサーバープログラムを終了します。停止に応答しないときだけ使ってください。続けますか?",
+ "Go's checksum database has no entry for {0}.": "Go のチェックサムデータベースに {0} の項目がありません。",
+ "Memory the server program uses right now.": "サーバープログラムが今使っているメモリです。",
+ "Memory used by the server: {0} (of {1} in this PC)": "サーバーの使用メモリ: {0} (この PC の {1} のうち)",
+ "SHA-256 checked: {0}": "SHA-256 確認済み: {0}",
+ "used by the server": "サーバーが使用中",
+ "{0} checksum (sha256) mismatch: the file is corrupted. Please try again.": "{0} のチェックサム (sha256) が一致しません: ファイルが壊れています。もう一度お試しください。",
+ "{0} has no valid checksum, so it is not installed.": "{0} には有効なチェックサムがないため、インストールしません。",
+ "{0}: checked against Go's checksum database": "{0}: Go のチェックサムデータベースで確認済み",
+ "{0}: checked against its published SHA-256": "{0}: 公開されている SHA-256 で確認済み",
+ "{0}: no checksum is published for it; downloaded over HTTPS only": "{0}: チェックサムが公開されていないため、HTTPS のみでダウンロードしました"
 }

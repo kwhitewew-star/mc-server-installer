@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mcsi.core.events import BUILTIN  # noqa: E402
+from mcsi.core.events import BUILTIN, PINNED  # noqa: E402
 
 SRC = ROOT / "events" / "src" / "EventLoader.java"
 ASSETS = ROOT / "mcsi" / "assets" / "events"
@@ -121,6 +121,8 @@ def main() -> None:
                             "windows": e.windows, "jar": e.jar, "tag": e.release_tag, "sha256": digest,
                             "console_color": e.console_color, "fx": e.fx})
             print(f"{e.release_tag:18s} {e.jar:22s} {jar.stat().st_size:6d} bytes  {digest[:16]}")
+            if PINNED.get(e.jar) != digest:      # the app only uses jars whose checksum it carries
+                print(f"  ! update PINNED[\"{e.jar}\"] in mcsi/core/events.py to \"{digest}\"")
     (OUT / "events").mkdir()
     (OUT / "events" / "notes.md").write_text(
         "The list of limited-time event loaders that MC Server Installer reads at startup (`events.json`).\n"

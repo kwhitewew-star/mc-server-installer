@@ -156,6 +156,64 @@ def gh_download(repo: str, tag: str, name: str) -> str:
     return f"https://github.com/{repo}/releases/download/{tag}/{name}"
 
 
+# ---------------------------------------------------------------- checksums
+# Every download is checked when its project publishes a checksum (a mismatch stops the install and the file is
+# not kept). Where none exists, the log says so: the file then only has HTTPS to vouch for it.
+def gh_digest(repo: str, tag: str, name: str) -> str:
+    """SHA-256 GitHub keeps for a release file ("" if unknown, e.g. the API is rate limited)."""
+    try:
+        rel = get_json(f"{GITHUB}/{repo}/releases/tags/{tag}")
+    except NetError:
+        return ""
+    for a in rel.get("assets", []):
+        if a.get("name") == name and str(a.get("digest", "")).startswith("sha256:"):
+            return a["digest"].split(":", 1)[1].lower()
+    return ""
+
+
+def sums_file(url: str, name: str) -> str:
+    """The SHA-256 of `name` from a published SHA256SUMS / .sha256 file ("" if it cannot be read)."""
+    from .net import get_bytes
+    try:
+        text = get_bytes(url).decode("utf-8", "replace")
+    except (NetError, OSError):
+        return ""
+    for ln in text.splitlines():
+        parts = ln.split()
+        if len(parts) >= 2 and parts[-1].lstrip("*") == name and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            return parts[0].lower()
+        if len(parts) == 1 and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            return parts[0].lower()
+    return ""
+
+
+def note_checksum(ctx, name: str, sha: str) -> None:
+    if sha:
+        ctx.log(_("{0}: checked against its published SHA-256").format(name))
+    else:
+        ctx.log(_("{0}: no checksum is published for it; downloaded over HTTPS only").format(name))
+
+
+def go_h1(zip_path: Path) -> str:
+    """The `h1:` hash Go records for a module zip (golang.org/x/mod dirhash.Hash1)."""
+    import base64
+    import hashlib
+    with zipfile.ZipFile(zip_path) as z:
+        names = sorted(i.filename for i in z.infolist() if not i.filename.endswith("/"))
+        summary = "".join(f"{hashlib.sha256(z.read(n)).hexdigest()}  {n}\n" for n in names)
+    return "h1:" + base64.b64encode(hashlib.sha256(summary.encode("utf-8")).digest()).decode()
+
+
+def go_sum(module: str, version: str) -> str:
+    """The h1 hash of a module version from Go's checksum database (sum.golang.org)."""
+    from .net import get_bytes
+    raw = get_bytes(f"https://sum.golang.org/lookup/{module}@{version}").decode("utf-8", "replace")
+    m = re.search(rf"^{re.escape(module)} {re.escape(version)} (h1:\S+)$", raw, re.M)
+    if not m:
+        raise NetError(_("Go's checksum database has no entry for {0}.").format(f"{module}@{version}"))
+    return m.group(1)
+
+
 def gh_asset(release: dict, pattern: str) -> dict:
     rx = re.compile(pattern, re.I)
     for a in release.get("assets", []):
@@ -214,7 +272,9 @@ def ensure_lip(ctx) -> Path:
     tag = gh_latest_tag("LiteLDev/lip")
     name = f"lip-{tag.lstrip('v')}-{plat}" + (".zip" if WINDOWS or not LINUX else ".tar.xz")
     arc = TOOLS / name
-    ctx.download(gh_download("LiteLDev/lip", tag, name), arc)
+    sha = sums_file(gh_download("LiteLDev/lip", tag, "SHA256SUMS"), name) or gh_digest("LiteLDev/lip", tag, name)
+    ctx.download(gh_download("LiteLDev/lip", tag, name), arc, sha256=sha)
+    note_checksum(ctx, name, sha)
     out = TOOLS / "lip"
     extract(arc, out)
     arc.unlink(missing_ok=True)
@@ -237,7 +297,10 @@ def ensure_uv(ctx) -> Path:
               else f"{arch}-apple-darwin")
     name = f"uv-{triple}." + ("zip" if WINDOWS else "tar.gz")
     arc = TOOLS / name
-    ctx.download(f"https://github.com/astral-sh/uv/releases/latest/download/{name}", arc)
+    url = f"https://github.com/astral-sh/uv/releases/latest/download/{name}"
+    sha = sums_file(url + ".sha256", name)
+    ctx.download(url, arc, sha256=sha)
+    note_checksum(ctx, name, sha)
     out = TOOLS / "uv"
     extract(arc, out)
     arc.unlink(missing_ok=True)
@@ -276,7 +339,13 @@ def ensure_go(ctx) -> Path:
     if exe.exists():
         return exe
     arc = TOOLS / f"{name}.zip"
+    want = go_sum("golang.org/toolchain", name)
     ctx.download(f"{GO_PROXY}/{name}.zip", arc)
+    if go_h1(arc) != want:                       # the same check `go` itself makes
+        arc.unlink(missing_ok=True)
+        raise NetError(_("{0} checksum ({1}) mismatch: the file is corrupted. Please try again.").format(
+            f"{name}.zip", "h1"))
+    ctx.log(_("{0}: checked against Go's checksum database").format(f"{name}.zip"))
     tmp = TOOLS / "go" / (name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
     extract(arc, tmp)
@@ -363,6 +432,7 @@ def bds_download(ctx, version: str) -> None:
             raise NetError(_("No Bedrock server download for this system."))
     arc = ctx.folder / ".mcsi" / Path(url).name
     ctx.download(url, arc, sha256=sha)
+    note_checksum(ctx, arc.name, sha)
     ctx.log(_("Unpacking {0}").format(arc.name))
     extract(arc, ctx.folder, keep=("server.properties", "allowlist.json", "permissions.json"))
     arc.unlink(missing_ok=True)
@@ -434,7 +504,10 @@ class PocketMine(BedrockProvider):
     def install(self, ctx, version, build):
         import json
         from .net import get_bytes
-        ctx.download(gh_download(self.repo, version, "PocketMine-MP.phar"), ctx.folder / "PocketMine-MP.phar")
+        sha = gh_digest(self.repo, version, "PocketMine-MP.phar")
+        ctx.download(gh_download(self.repo, version, "PocketMine-MP.phar"), ctx.folder / "PocketMine-MP.phar",
+                     sha256=sha)
+        note_checksum(ctx, "PocketMine-MP.phar", sha)
         try:
             php = str(json.loads(get_bytes(gh_download(self.repo, version, "build_info.json")))["php_version"])
         except (NetError, ValueError, KeyError):
@@ -443,7 +516,9 @@ class PocketMine(BedrockProvider):
                 "MacOS-arm64" if "arm" in MACHINE else "MacOS-x86_64")
         name = f"PHP-{php}-{plat}-PM5." + ("zip" if WINDOWS else "tar.gz")
         arc = ctx.folder / ".mcsi" / name
-        ctx.download(gh_download("pmmp/PHP-Binaries", f"pm5-php-{php}-latest", name), arc)
+        sha = gh_digest("pmmp/PHP-Binaries", f"pm5-php-{php}-latest", name)
+        ctx.download(gh_download("pmmp/PHP-Binaries", f"pm5-php-{php}-latest", name), arc, sha256=sha)
+        note_checksum(ctx, name, sha)
         shutil.rmtree(ctx.folder / "bin", ignore_errors=True)
         extract(arc, ctx.folder)
         arc.unlink(missing_ok=True)
@@ -475,12 +550,18 @@ class PowerNukkitX(BedrockProvider):
 
     def install(self, ctx, version, build):
         dest = ctx.folder / "powernukkitx.jar"
+        sha = gh_digest(self.repo, version, "powernukkitx.jar")
         try:
-            ctx.download(gh_download(self.repo, version, "powernukkitx.jar"), dest)
+            ctx.download(gh_download(self.repo, version, "powernukkitx.jar"), dest, sha256=sha)
+            note_checksum(ctx, "powernukkitx.jar", sha)
         except NetError:
+            if sha:
+                raise                                  # the file is there but wrong: do not look for another
             rel = get_json(f"{GITHUB}/{self.repo}/releases/tags/{version}")
             a = gh_asset(rel, r"^(?!.*(sources|javadoc|cli)).*\.jar$")
-            ctx.download(a["browser_download_url"], dest)
+            sha = str(a.get("digest", "")).split(":", 1)[-1] if str(a.get("digest", "")).startswith("sha256:") else ""
+            ctx.download(a["browser_download_url"], dest, sha256=sha)
+            note_checksum(ctx, a["name"], sha)
         args = ["--add-opens", "java.base/java.lang=ALL-UNNAMED", "--add-opens", "java.base/java.io=ALL-UNNAMED",
                 "-jar", "powernukkitx.jar", f"--language={server_language(self.key)}", "--skip-setup",
                 "--accept-license", "--disable-ansi"]
@@ -501,6 +582,7 @@ class NukkitMOT(BedrockProvider):
         if pick is None:
             raise NetError(_("No matching file in release {0} ({1}).").format(version, ".jar"))
         ctx.download(f"{MOT_JENKINS}/{version}/artifact/{pick['relativePath']}", ctx.folder / "nukkit-mot.jar")
+        note_checksum(ctx, pick["fileName"], "")
         return BLaunch(win=["-jar", "nukkit-mot.jar"], unix=["-jar", "nukkit-mot.jar"], java=True)
 
 

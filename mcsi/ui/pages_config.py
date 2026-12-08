@@ -648,6 +648,8 @@ class InstallPage(Page):
         if (not st.addons and not st.modpack) or bedrock(st.server):
             self.rows[2].set("skip")
         self.rows[2].text.setText(_("Installing the modpack") if st.modpack else STAGES[2])
+        be = bedrock(st.server)
+        self.rows[0].text.setText(_("Checking the system") if be and not be.uses_java else STAGES[0])
         if not st.values.get("manage:first_run", True):
             self.rows[5].set("skip")
         if not st.values.get("manage:upnp", True) and not (os.name == "nt" and st.values.get("manage:firewall_auto", True)):
