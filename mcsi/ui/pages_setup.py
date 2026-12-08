@@ -10,7 +10,8 @@ from PyQt6.QtWidgets import (QButtonGroup, QFileDialog, QGridLayout, QHBoxLayout
 from ..core import ports, schema
 from ..core.java import best_for, find_javas, install_jdk
 from ..core.providers import PROVIDERS
-from .state import State, default_folder, event_folder, modpack_folder, recommended_ram, run_async, total_ram_gb
+import re
+from .state import State, bedrock, default_folder, event_folder, modpack_folder, recommended_ram, run_async, total_ram_gb
 from .widgets import (ACCENT, FlowLayout, DANGER, MUTED, OK, WARN, Button, Card, Glass, NoWheelCombo, NoWheelSpin,
                          Progress, Spinner, Toggle, label)
 from ..core.versions import is_release, required_java
@@ -30,7 +31,7 @@ class Page(QWidget):
         self.root.setSpacing(14)
         if self.title:
             self.root.addWidget(label(self.title, "h2"))
-            sub = label(self.subtitle, "muted", True)
+            sub = self.sub_lbl = label(self.subtitle, "muted", True)
             self.root.addWidget(sub)
 
     def enter(self) -> None:
@@ -49,6 +50,7 @@ class Page(QWidget):
 # ------------------------------------------------------------------ 1. Start
 class WelcomePage(Page):
     mode_changed = pyqtSignal(str)
+    edition_changed = pyqtSignal(str)
 
     def __init__(self, st):
         super().__init__(st)
@@ -56,7 +58,24 @@ class WelcomePage(Page):
         self.root.addWidget(label(_("Minecraft Server Installer"), "h1"))
         self.root.addWidget(label(_("Pick a server type and version, adjust settings step by step, and everything from install to first launch is done for you."),
                                   "muted", True))
-        self.root.addSpacing(18)
+        self.root.addSpacing(12)
+        self.root.addWidget(label(_("Which Minecraft do you play?"), "h3"))
+        ed = QHBoxLayout()
+        ed.setSpacing(14)
+        self.ed_group = QButtonGroup(self)
+        self.ed_cards = {}
+        for key, title, icon, color, desc in (
+                ("java", "Java Edition", "J", "#f59e0b",
+                 _("PC version from the Minecraft Launcher. Plugins, mods and modpacks.")),
+                ("bedrock", "Bedrock Edition", "BE", "#4ade80",
+                 _("Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more."))):
+            c = Card(title, desc, color, "", icon, height=112)
+            self.ed_group.addButton(c)
+            c.clicked.connect(lambda _=False, k=key: self._edition(k))
+            ed.addWidget(c)
+            self.ed_cards[key] = c
+        self.root.addLayout(ed)
+        self.root.addSpacing(10)
         self.root.addWidget(label(_("Choose a setup mode"), "h3"))
         grid = QHBoxLayout()
         grid.setSpacing(14)
@@ -70,7 +89,7 @@ class WelcomePage(Page):
                   _("Configure all {0} options: the full server.properties, game rules and launch options.").format(schema.count()), _("Expert"))]
         self.cards = {}
         for key, title, icon, color, desc, badge in modes:
-            c = Card(title, desc, color, badge, icon, height=150)
+            c = Card(title, desc, color, badge, icon, height=128)
             self.group.addButton(c)
             c.clicked.connect(lambda _=False, k=key: self._pick(k))
             grid.addWidget(c)
@@ -86,6 +105,18 @@ class WelcomePage(Page):
 
     def enter(self):
         self.cards[self.st.mode].setChecked(True)
+        self.ed_cards[self.st.edition].setChecked(True)
+
+    def _edition(self, k):
+        st = self.st
+        if k != st.edition:
+            st.edition = k
+            if (k == "bedrock") != bool(bedrock(st.server)):     # start from the usual type of that edition
+                st.server, st.mc, st.build = ("bds" if k == "bedrock" else "paper"), "", ""
+                if not st.folder_custom:
+                    st.folder = ""
+            st.event, st.modpack = "", None
+        self.edition_changed.emit(k)
 
     def _pick(self, k):
         self.st.mode = k
@@ -99,6 +130,7 @@ class ServerPage(Page):
     modpack_clicked = pyqtSignal(str)          # "modrinth" | "curseforge" | "file"
     title = _("Server type")
     subtitle = _("Plugins: Paper or Purpur. Mods: Fabric or NeoForge. Both: a hybrid like Youer or Arclight.")
+    subtitle_be = _("Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.")
 
     def __init__(self, st):
         super().__init__(st)
@@ -106,7 +138,8 @@ class ServerPage(Page):
         self.cards = {}
         icons = {"vanilla": "V", "paper": "P", "purpur": "Pu", "folia": "Fo", "spigot": "S", "bukkit": "B",
                  "fabric": "F", "quilt": "Q", "babric": "β", "legacyfabric": "LF", "forge": "Fg", "neoforge": "N",
-                 "mohist": "M", "youer": "Y", "arclight": "A", "banner": "Bn"}
+                 "mohist": "M", "youer": "Y", "arclight": "A", "banner": "Bn", "bds": "BE", "levilamina": "LL",
+                 "endstone": "Es", "pocketmine": "PM", "powernukkitx": "PX", "nukkitmot": "NM", "dragonfly": "Df"}
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         inner = QWidget()
@@ -120,6 +153,14 @@ class ServerPage(Page):
         self.ev_box.hide()
         self.ev_cards = {}
         box.addWidget(self.ev_box)
+        outer = box
+        self.java_box, self.be_box = QWidget(), QWidget()
+        for w in (self.java_box, self.be_box):
+            lay = QVBoxLayout(w)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(8)
+            outer.addWidget(w)
+        box = self.java_box.layout()
         # modpacks: Modrinth search or a file (.mrpack / CurseForge zip / server pack)
         box.addWidget(label(_("📦 Modpacks · install a whole pack at once"), "small"))
         mgrid = QGridLayout()
@@ -142,7 +183,10 @@ class ServerPage(Page):
         box.addLayout(mgrid)
         box.addSpacing(6)
         for title, kinds in ((_("Vanilla · plugin servers"), ("vanilla", "plugin")), (_("Modded servers"), ("mod",)),
-                            (_("Hybrid servers · mods and plugins together"), ("hybrid",))):
+                            (_("Hybrid servers · mods and plugins together"), ("hybrid",)),
+                            (_("Bedrock Edition servers · phones, consoles, Windows"), ("bedrock",))):
+            if kinds == ("bedrock",):
+                box = self.be_box.layout()
             box.addWidget(label(title, "small"))
             grid = QGridLayout()
             grid.setHorizontalSpacing(10)
@@ -151,7 +195,13 @@ class ServerPage(Page):
             for p in PROVIDERS.values():
                 if p.kind not in kinds:
                     continue
-                c = Card(p.name, p.desc, p.accent, p.badge, icons.get(p.key, p.name[0]), height=112)
+                badge = p.badge
+                if p.kind == "bedrock" and not p.supported:
+                    badge = _("Windows only")
+                c = Card(p.name, p.desc, p.accent, badge, icons.get(p.key, p.name[0]),
+                         height=126 if p.kind == "bedrock" else 112)
+                if p.kind == "bedrock" and not p.supported:
+                    c.setEnabled(False)
                 self.group.addButton(c)
                 c.clicked.connect(lambda _=False, k=p.key: self._pick(k))
                 grid.addWidget(c, i // 3, i % 3)
@@ -161,7 +211,7 @@ class ServerPage(Page):
                 grid.setColumnStretch(j, 1)
             box.addLayout(grid)
             box.addSpacing(6)
-        box.addStretch(1)
+        outer.addStretch(1)
         scroll.setWidget(inner)
         self.root.addWidget(scroll, 1)
 
@@ -190,6 +240,10 @@ class ServerPage(Page):
             c.update()
 
     def enter(self):
+        be = self.st.edition == "bedrock"
+        self.java_box.setVisible(not be)
+        self.be_box.setVisible(be)
+        self.sub_lbl.setText(self.subtitle_be if be else self.subtitle)
         if self.st.modpack:
             self.show_modpack(self.st.modpack, self.st.modpack_source)
         elif self.st.event in self.ev_cards:
@@ -335,6 +389,13 @@ class VersionPage(Page):
             warn.append(_("• Pick the loader you want (Forge / NeoForge / Fabric) in the build list."))
         if p.key == "folia":
             warn.append(_("• Most regular plugins do not work on Folia."))
+        if p.kind == "bedrock":
+            warn.append(_("• Bedrock Edition server: players join from phones, consoles and Windows "
+                          "(not from Java Edition)."))
+            if p.key == "nukkitmot":
+                warn.append(_("• Versions are build numbers. Nukkit-MOT accepts many client versions at once."))
+            if p.key == "powernukkitx":
+                warn.append(_("• 'snapshot' is the newest build, updated all the time."))
         self.warn.setText("\n".join(warn))
         self.warn.setStyleSheet(f"color:{WARN}")
         key = (self.st.server, self.st.snapshots)
@@ -380,9 +441,11 @@ class VersionPage(Page):
     def _fill(self, vs):
         self.list.blockSignals(True)
         self.list.clear()
-        first_release = next((v for v in vs if is_release(v)), None)
+        be = bedrock(self.st.server)
+        rel = (lambda v: not re.search(r"preview|beta|alpha|rc|dev|snapshot", v, re.I)) if be else is_release
+        first_release = next((v for v in vs if rel(v)), None)
         for v in vs:
-            tag = _("   ·  latest") if v == first_release else ("" if is_release(v) else _("   ·  pre-release"))
+            tag = _("   ·  latest") if v == first_release else ("" if rel(v) else _("   ·  pre-release"))
             it = QListWidgetItem(v + tag)
             it.setData(Qt.ItemDataRole.UserRole, v)
             self.list.addItem(it)
@@ -417,7 +480,10 @@ class VersionPage(Page):
     def _update_title(self):
         p = PROVIDERS[self.st.server]
         self.sel_title.setText(f"{p.name}  {self.st.mc or ''}")
-        if self.st.mc:
+        if self.st.mc and p.kind == "bedrock":
+            self.java_lbl.setText(_("Required Java: <b>{0} or newer</b>").format(p.java_major) if p.uses_java
+                                  else _("No Java needed. Everything it needs is downloaded."))
+        elif self.st.mc:
             need = required_java(self.st.mc) if p.key != "babric" else 17
             self.java_lbl.setText(_("Required Java: <b>{0} or newer</b>").format(need))
 
@@ -429,6 +495,10 @@ class VersionPage(Page):
         self.builds.clear()
         self.builds.blockSignals(False)
         self.build_note.setText("")
+        if bedrock(server):
+            self.builds.addItem(_("Not applicable"))
+            self.builds.setEnabled(False)
+            return
         if server in ("vanilla", "spigot", "bukkit"):
             self.builds.addItem(_("Not applicable (official file)") if server == "vanilla" else _("Latest BuildTools"))
             self.builds.setEnabled(False)
@@ -507,7 +577,8 @@ class ResourcePage(Page):
         outer, lay = lay, QVBoxLayout(self.perf)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(16)
-        lay.addWidget(label(_("Memory (RAM)"), "h3"))
+        ram_h = label(_("Memory (RAM)"), "h3")
+        lay.addWidget(ram_h)
         rl = QHBoxLayout()
         self.ram = QSlider(Qt.Orientation.Horizontal)
         self.ram.setRange(1, max(2, self.total))
@@ -517,7 +588,7 @@ class ResourcePage(Page):
         self.ram_lbl.setMinimumWidth(70)
         self.ram_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         rl.addWidget(self.ram_lbl)
-        rec = Button(_("Recommended {0}GB").format(recommended_ram(self.total)))
+        rec = self._rec = Button(_("Recommended {0}GB").format(recommended_ram(self.total)))
         rec.clicked.connect(lambda: self.ram.setValue(recommended_ram(self.total)))
         rl.addWidget(rec)
         lay.addLayout(rl)
@@ -539,7 +610,8 @@ class ResourcePage(Page):
         lay.addWidget(self.perf)
 
         jl = QHBoxLayout()
-        jl.addWidget(label("Java", "h3"))
+        java_h = label("Java", "h3")
+        jl.addWidget(java_h)
         self.java_need = label("", "small")
         jl.addWidget(self.java_need)
         jl.addStretch(1)
@@ -567,6 +639,9 @@ class ResourcePage(Page):
         self.root.addStretch(1)
         self._scanned = False
         self._installing = False
+        # hidden for Bedrock servers that are not Java programs
+        self._ram_widgets = [ram_h, self.ram, self.ram_lbl, rec, self.ram_note]
+        self._java_widgets = [java_h, self.java_need, self.java, self.rescan, self.get_java, self.java_status]
 
     def enter(self):
         from ..core import events as ev
@@ -576,12 +651,23 @@ class ResourcePage(Page):
                 else default_folder(self.st.server, self.st.mc)
         self.folder.setText(self.st.folder)
         self._check_folder()
+        be = bedrock(self.st.server) if not e else None
         self.perf.setVisible(e is None)
+        for w in self._ram_widgets:
+            w.setVisible(not be or be.uses_java)
+        for w in self._java_widgets:
+            w.setVisible(not be or be.uses_java)
         self.ram.setValue(min(self.st.ram or recommended_ram(self.total), self.ram.maximum()))
         self._ram(self.ram.value())
-        self.port.setValue(int(self.st.values.get("server-port", 25565)))
+        self.port.blockSignals(True)
+        self.port.setRange(1024 if be else ports.MIN_PORT, 65535)
+        self.port.setValue(int(self.st.values.get("be:port", 19132) if be else self.st.values.get("server-port", 25565)))
+        self.port.blockSignals(False)
         self._port(self.port.value())
-        if e:
+        if be:
+            need = be.java_major if be.uses_java else 0
+            self.java_need.setText(_("  {0} needs Java {1} or newer").format(be.name, need))
+        elif e:
             need = 8
             self.java_need.setText(_("  {0} needs Java {1} or newer").format(e.name, need))
         else:
@@ -646,6 +732,11 @@ class ResourcePage(Page):
         self._java_status()
 
     def _java_status(self):
+        be = bedrock(self.st.server) if not self.st.event else None
+        if be and not be.uses_java:
+            self.get_java.setVisible(False)
+            self.changed.emit()
+            return
         need = self.st.java_need
         j = next((x for x in self.st.javas if x.path == self.st.java), None)
         if j and j.major >= need:
@@ -727,6 +818,15 @@ class ResourcePage(Page):
         self.ram_note.setText(_("System RAM {0}GB · recommended {1}GB{2}").format(self.total, recommended_ram(self.total), warn))
 
     def _port(self, v):
+        if bedrock(self.st.server) and not self.st.event:
+            self.st.values["be:port"] = v
+            from ..core.ports import in_use_udp
+            busy = in_use_udp(v)
+            self.port_note.setText(f"<span style='color:{WARN}'>" + _("UDP port {0} is in use (another Bedrock server "
+                                   "or Minecraft running?).").format(v) + "</span>" if busy else
+                                   _("UDP · default 19132. Players enter this port when adding the server."))
+            self.changed.emit()
+            return
         self.st.values["server-port"] = v
         errs, warns = ports.problems(self.st.values)
         msgs = [f"<span style='color:{DANGER}'>{m}</span>" for m in errs] + \
@@ -737,13 +837,16 @@ class ResourcePage(Page):
     def can_next(self):
         if self._installing or not self.st.folder:
             return False
-        if not self.st.event and ports.problems(self.st.values)[0]:
+        be = bedrock(self.st.server) if not self.st.event else None
+        if be and not be.uses_java:
+            return True
+        if not self.st.event and not be and ports.problems(self.st.values)[0]:
             return False
         j = next((x for x in self.st.javas if x.path == self.st.java), None)
         return bool(j and j.major >= self.st.java_need)
 
     def validate(self):
-        errs = [] if self.st.event else ports.problems(self.st.values)[0]
+        errs = [] if self.st.event or bedrock(self.st.server) else ports.problems(self.st.values)[0]
         if errs:
             return errs[0]
         if not self.can_next():

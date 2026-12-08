@@ -21,6 +21,18 @@ def in_use(port: int) -> bool:
         s.close()
 
 
+def in_use_udp(port: int) -> bool:
+    """True when something on this PC already uses the UDP port (Bedrock servers listen on UDP)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(("0.0.0.0", port))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
 def problems(values: dict) -> tuple[list[str], list[str]]:
     """(errors that block the install, warnings) for the port settings."""
     errors, warns = [], []

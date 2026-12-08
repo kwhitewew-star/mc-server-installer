@@ -13,7 +13,8 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from ...i18n import _
 from ...core import discord, mcdata, perf, servers as S
-from ...core.runner import JOIN_RE, LEAVE_RE, Runner, classify
+from ...core import bedrock as B
+from ...core.runner import Runner, classify, joined, left
 from ..state import run_async
 
 
@@ -77,6 +78,9 @@ class Controller(QObject):
 
     def load_data(self):
         """Commands and ids of this server's Minecraft version (the exact ones download once, in the back)."""
+        if B.is_bedrock(self.server.kind):
+            self.data = None                 # Bedrock: no command tree, the console offers a word list
+            return
         self.data = mcdata.get(self.server.mc, on_ready=self._sig.data.emit)
 
     def _data_ready(self, d):
@@ -85,7 +89,7 @@ class Controller(QObject):
             self.data_changed.emit()
 
     def _emit_line(self, text: str):
-        m = VERSION_RE.search(text)
+        m = VERSION_RE.search(text) if not B.is_bedrock(self.server.kind) else None
         if m and m.group(1).strip(".,") != self.server.mc:      # a server added by its script: learn its version
             self.server.mc = m.group(1).strip(".,")
             try:
@@ -97,12 +101,13 @@ class Controller(QObject):
         kind = classify(text)
         self.log.append((kind, text))
         self.line.emit(kind, text)
-        m = JOIN_RE.search(text)
-        if m:
-            self.notify("join", _("{0} joined the game").format(m.group(1)))
-        m = LEAVE_RE.search(text)
-        if m:
-            self.notify("leave", _("{0} left the game").format(m.group(1)))
+        be = B.is_bedrock(self.server.kind)
+        name = joined(text, be)
+        if name:
+            self.notify("join", _("{0} joined the game").format(name))
+        name = left(text, be)
+        if name:
+            self.notify("leave", _("{0} left the game").format(name))
 
     def _emit_state(self, st: str):
         prev, self._prev_state = self._prev_state, st
@@ -143,8 +148,7 @@ class Controller(QObject):
         if not self.server.exists:
             self.add_note(_("The start script is missing: {0}").format(self.server.script))
             return
-        from ...core.ports import in_use
-        if in_use(S.port(self.server)):
+        if S.port_in_use(self.server):
             self.add_note(_("Port {0} is in use: the server already runs (or another program uses the port). "
                             "Connecting to it instead.").format(S.port(self.server)))
             self.attach()
@@ -176,7 +180,10 @@ class Controller(QObject):
 
     def attach(self):
         self.runner.attach()
-        if not self.runner.can_command:
+        if not self.runner.can_command and B.is_bedrock(self.server.kind):
+            self.add_note(_("This server was started outside the app. Bedrock servers take commands only from "
+                            "their own window: stop it there, then start it here."))
+        elif not self.runner.can_command:
             self.add_note(_("Showing the log only. Turn on RCON in Settings (then restart the server) to send "
                             "commands to a server started outside the app."))
 
@@ -353,9 +360,14 @@ class Controller(QObject):
 
     def backup(self, auto: bool = False, done=lambda b: None, fail=lambda m: None):
         live = self.runner.can_command
+        cmds = B.commands(self.server.kind) if B.is_bedrock(self.server.kind) else \
+            {"save_hold": "save-off", "save_flush": "save-all flush", "save_resume": "save-on"}
+        if B.family_of(self.server.kind) == "dragonfly":
+            live = False                      # Dragonfly has no save commands: the world is copied as it is
         if live:
-            self.runner.send("save-off")
-            self.runner.send("save-all flush")
+            for c in (cmds["save_hold"], cmds["save_flush"]):
+                if c:
+                    self.runner.send(c)
         self.add_note(_("Backing up the world…"))
 
         def work(sig):
@@ -365,7 +377,7 @@ class Controller(QObject):
                 return S.create_backup(self.server, tag="auto" if auto else "")
             finally:
                 if live:
-                    self.runner.send("save-on")
+                    self.runner.send(cmds["save_resume"])
 
         def ok(b):
             self.add_note(_("Backup saved: {0} ({1})").format(b.path.name, S.human_size(b.size)))

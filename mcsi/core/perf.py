@@ -36,8 +36,11 @@ UNKNOWN = re.compile(r"Unknown or incomplete command|Unknown command|Incorrect a
 
 def speed_command(kind: str, data=None, mc: str = "") -> str:
     """The console command that reports TPS on this server ("" = none: only CPU and memory are shown)."""
+    from .bedrock import is_bedrock
     from .versions import at_least
     k = (kind or "").lower()
+    if is_bedrock(k):
+        return ""          # Bedrock servers have no short speed command (CPU, memory and players are still shown)
     if k in BUKKIT:
         return "tps"
     if k == "neoforge":

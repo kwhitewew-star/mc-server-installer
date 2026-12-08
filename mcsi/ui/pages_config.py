@@ -18,7 +18,7 @@ from ..core.java import APP_DIR
 from ..core.net import Cancelled
 from .pages_setup import Page
 from ..core.providers import PROVIDERS
-from .state import local_ip, open_path
+from .state import bedrock, local_ip, open_path
 from .widgets import (ACCENT, DANGER, MUTED, OK, WARN, Button, CheckBurst, ElideLabel, Glass, NoWheelCombo,
                          NoWheelSpin, Progress, Spinner, Toggle, label, wrap_label)
 from ..core.versions import props_moved_to_gamerules
@@ -318,6 +318,24 @@ class ManagePage(SettingsPanel):
     def __init__(self, st):
         super().__init__(st, schema.LAUNCH + schema.MANAGE)
 
+    def visible_specs(self):
+        out = super().visible_specs()
+        be = bedrock(self.st.server)
+        if not be:
+            return out
+        # Bedrock servers: only what applies to them (JVM options only for the Java-based ones)
+        return [s for s in out if s.key in schema.BEDROCK_MANAGE and (be.uses_java or not s.key.startswith("jvm:"))]
+
+
+class BedrockPage(SettingsPanel):
+    title = _("Bedrock server settings")
+    subtitle = _("Written to the server's own settings file (server.properties, pnx.yml or config.toml).")
+    exclude = {"be:port"}
+
+    def __init__(self, st):
+        super().__init__(st, schema.BEDROCK, _("One set of settings for every Bedrock server type. Options marked "
+                                               "for one server type are ignored by the others."))
+
 
 # ------------------------------------------------------------------ Review
 class SummaryPage(Page):
@@ -354,6 +372,7 @@ class SummaryPage(Page):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w:
+                w.hide()
                 w.deleteLater()
         st, p = self.st, PROVIDERS[self.st.server]
         java = next((j for j in st.javas if j.path == st.java), None)
@@ -366,6 +385,21 @@ class SummaryPage(Page):
             self.warns.setText(f"<div style='color:{MUTED}; margin:3px 0'>" + _(
                 "This is a joke loader, not a real server: it installs instantly, and start.bat plays a short "
                 "animation and exits.") + "</div>")
+            return
+        be = bedrock(st.server)
+        if be:
+            items = [(_("Server"), f"{p.name} · Bedrock"), (_("Version"), st.mc),
+                     (_("Port"), f"{st.values.get('be:port', 19132)} (UDP)"),
+                     (_("Memory"), f"{st.ram} GB" if be.uses_java else _("Automatic")),
+                     ("Java" if be.uses_java else _("Runtime"), (java.label if java else "?") if be.uses_java else
+                      {"native": _("Built in"), "php": _("PHP (downloaded)"), "python": _("Python (uv, downloaded)"),
+                       "go": _("Go (downloaded, builds the server)")}.get(be.runtime, "")),
+                     (_("Install folder"), st.folder),
+                     (_("Server name"), str(st.values.get("be:name", ""))),
+                     (_("First run"), _("On (world generation + check)") if st.values.get("manage:first_run", True)
+                      else _("Off"))]
+            self._fill(items)
+            self._warnings_be(st, be)
             return
         items = [(_("Server"), p.name), (_("Version"), st.mc), (_("Build"), st.build or _("Automatic (recommended)")),
                  (_("Memory"), f"{st.ram} GB"), (_("Port"), str(st.values.get("server-port", 25565))),
@@ -422,9 +456,29 @@ class SummaryPage(Page):
             w.append(_("The install folder already has files. Server files will be overwritten."))
         self.warns.setText("".join(f"<div style='color:{WARN}; margin:3px 0'>⚠ {x}</div>" for x in w))
 
+    def _warnings_be(self, st, be):
+        w = []
+        if be.experimental:
+            w.append(_("{0} support is experimental. If it fails to install, choose another server type.").format(be.name))
+        if be.runtime == "go":
+            w.append(_("Dragonfly is built on your PC with Go: the first install downloads about 150 MB and takes a "
+                       "few minutes."))
+        if be.key == "levilamina":
+            w.append(_("LeviLamina is installed with lip, which downloads the matching Bedrock server by itself."))
+        if not st.values.get("be:online-mode", True):
+            w.append(_("Xbox sign-in is off. Others can join with your name, so an allow list is recommended."))
+        if st.values.get("be:allow-list") and not split_names(st.values.get("manage:whitelist", "")) and \
+                not split_names(st.values.get("manage:ops", "")):
+            w.append(_("The whitelist is on but no players are listed. Nobody will be able to join."))
+        if Path(st.folder).expanduser().is_dir() and any(Path(st.folder).expanduser().iterdir()):
+            w.append(_("The install folder already has files. Server files will be overwritten."))
+        self.warns.setText("".join(f"<div style='color:{WARN}; margin:3px 0'>⚠ {x}</div>" for x in w))
+
     def can_next(self):
         if self.st.event:
             return True
+        if bedrock(self.st.server):
+            return self.st.eula
         return self.st.eula and not ports.problems(self.st.values)[0]
 
 
@@ -586,12 +640,12 @@ class InstallPage(Page):
         java = next((j for j in st.javas if j.path == st.java), None)
         plan = Plan(server=st.server, mc=st.mc, build=st.build, folder=st.folder, ram_gb=st.ram, java=st.java,
                     java_major=java.major if java else 0, values=dict(st.values), eula=st.eula,
-                    addons=[] if st.modpack else list(st.addons), modpack=st.modpack,
+                    addons=[] if st.modpack or bedrock(st.server) else list(st.addons), modpack=st.modpack,
                     cf_key=str(st.app.get("curseforge_key", "")))
         self.log.clear()
         for r in self.rows:
             r.set("wait")
-        if not st.addons and not st.modpack:
+        if (not st.addons and not st.modpack) or bedrock(st.server):
             self.rows[2].set("skip")
         self.rows[2].text.setText(_("Installing the modpack") if st.modpack else STAGES[2])
         if not st.values.get("manage:first_run", True):
@@ -731,9 +785,11 @@ class DonePage(Page):
 
     def show_result(self, ok: bool, msg: str, summary: list, forward=None):
         st = self.st
-        port = st.values.get("server-port", 25565)
+        be = bedrock(st.server)
+        port = st.values.get("be:port", 19132) if be else st.values.get("server-port", 25565)
+        default_port, proto = (19132, "UDP") if be else (25565, "TCP")
         ip = local_ip()
-        self._addr = f"{ip}:{port}" if port != 25565 else ip
+        self._addr = f"{ip}:{port}" if port != default_port else ip
         self.burst.play(ok)
         self.run_btn.setVisible(ok)
         self.dash_btn.setVisible(ok)
@@ -759,11 +815,11 @@ class DonePage(Page):
             self.h.setText(_("Installed!"))
             self.sub.setText(_("Your {0} {1} server is ready.").format(PROVIDERS[st.server].name, st.mc))
             local = _("<b>This PC</b>  <span style='color:{0}'>localhost{1}</span><br><b>Same router (Wi-Fi)</b>  "
-                      "<span style='color:{2}'>{3}</span>").format(ACCENT, '' if port == 25565 else f':{port}', ACCENT,
+                      "<span style='color:{2}'>{3}</span>").format(ACCENT, '' if port == default_port else f':{port}', ACCENT,
                                                                    self._addr)
             if forward is not None and forward.ok and forward.external_ip:
-                eport = forward.ext_ports.get(f"{port}/TCP", port)
-                ext = forward.external_ip if eport == 25565 else f"{forward.external_ip}:{eport}"
+                eport = forward.ext_ports.get(f"{port}/{proto}", port)
+                ext = forward.external_ip if eport == default_port else f"{forward.external_ip}:{eport}"
                 outside = _("<b>Outside (internet)</b>  <span style='color:{0}'>{1}</span>  <span style='color:{2}'>"
                             "· ports opened automatically ({3})</span>").format(ACCENT, ext, OK,
                                                                                upnp.methods_text(forward.methods) or "UPnP")
@@ -777,6 +833,10 @@ class DonePage(Page):
                 outside += "<br><span style='color:{0}'>{1}</span>".format(WARN, _(
                     "Windows Firewall rules were not added. Run open_firewall.bat in the server folder as "
                     "administrator, or friends cannot connect."))
+            if be:
+                outside += "<br><span style='color:{0}'>{1}</span>".format(MUTED, _(
+                    "Bedrock: in Minecraft open Play → Servers → Add Server, and enter the address and port {0} "
+                    "separately.").format(port))
             self.addr.setText(local + "<br>" + outside)
             files = _("Run with start.bat · back up with backup.bat · install log in install.log")
             self.extra.setText("<br>".join([files] + [str(s) for s in summary]))

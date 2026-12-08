@@ -208,6 +208,16 @@ def route(url: str):
             return QUILT_INST
     if "promotions_slim" in url:
         return FORGE_PROMOS
+    if "bedrock-server-data" in url and url.endswith("versions.json"):
+        return {"release": {"versions": ["1.26.66", "1.26.65", "1.26.60"]}, "preview": {"versions": ["1.26.70.21"]}}
+    if "pypi.org/pypi/endstone" in url:
+        return {"releases": {"0.11.16": [{}], "0.11.15": [{}], "0.12.0rc1": [{}]}}
+    if "pmmp/PocketMine-MP/releases" in url:
+        return [{"tag_name": "5.44.3"}, {"tag_name": "5.44.2"}]
+    if "motci.cn" in url:
+        return {"builds": [{"number": 1833, "result": "SUCCESS"}, {"number": 1832, "result": "SUCCESS"}]}
+    if "api.github.com/repos/" in url and "/releases" in url:
+        return [{"tag_name": "v1.7.1"}, {"tag_name": "snapshot", "prerelease": True}]
     raise RuntimeError("no fake for " + url)
 
 
@@ -284,8 +294,10 @@ def install():
     import mcsi.core.modpack as MP
     import mcsi.core.modrinth as M
     import mcsi.core.providers as P
+    import mcsi.core.bedrock as BE
     P.get_json = get_json
     P.get_bytes = get_bytes
+    BE.get_json = get_json
     M.get_json = get_json
     MP.get_json = get_json
     MP._cf_get = cf_get

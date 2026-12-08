@@ -2,7 +2,7 @@
 
 [English](README.md) · **한국어**
 
-마인크래프트 자바 에디션 서버를 단계별로 설치하는 데스크톱 프로그램입니다. 서버 종류와 버전을 고르고
+마인크래프트 자바 에디션과 베드락 에디션 서버를 단계별로 설치하는 데스크톱 프로그램입니다. 서버 종류와 버전을 고르고
 원하는 만큼 설정을 바꾸면, 파일 다운로드와 설정 파일 작성, 공유기 포트 열기, 첫 실행 확인까지 알아서 합니다.
 
 ![서버 종류별 애니메이션](docs/screenshots/server-animations.webp)
@@ -14,6 +14,13 @@
 - **서버 16종**: Vanilla, Paper, Purpur, Folia, Spigot, Bukkit · Fabric, Quilt, Legacy Fabric, Babric,
   Forge, NeoForge · 하이브리드 Mohist, Youer, Arclight, Banner.
   버전과 빌드 목록은 각 프로젝트의 공식 API에서 실시간으로 받아옵니다.
+- **베드락 에디션 서버 7종** (폰·콘솔·윈도우 플레이어용, 시작 화면에서 자바/베드락 선택): Mojang 공식 **Bedrock Dedicated Server**,
+  **LeviLamina** (BDS + 모드 로더, `lip` 패키지 매니저로 설치, 윈도우 전용), **Endstone** (BDS + 파이썬·C++
+  플러그인, `uv`로 만든 전용 파이썬), **PocketMine-MP** (전용 PHP 포함), **PowerNukkitX**·**Nukkit-MOT** (자바),
+  **Dragonfly** (Go로 콘솔이 붙은 작은 서버 프로그램을 직접 빌드). 필요한 런타임(PHP, 파이썬, Go, lip)은
+  알아서 받고 시스템에는 아무것도 설치하지 않습니다. 베드락 설정 페이지 하나가 종류별 파일(`server.properties`,
+  `pnx.yml`, `config.toml`)로 저장되고, UDP 포트를 공유기·방화벽에서 열며, 대시보드도 종류별 콘솔·플레이어 목록·
+  게임 규칙·플러그인·월드를 다룹니다.
 - **설정 모드 3가지**: 빠른(종류·버전·폴더만), 중간(자주 쓰는 43개), 상세(`server.properties` 전체,
   게임 규칙, 실행 옵션까지 144개). 검색과 분류를 지원합니다.
 - **버전별 처리**: 26.x 연도 방식 버전, 버전별 필요한 Java, 1.21.9에서 게임 규칙으로 옮겨진 항목,

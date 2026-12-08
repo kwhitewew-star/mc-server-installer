@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.0.0
+
+A major version: the installer and the dashboard now handle two editions of Minecraft, each with its own
+servers, runtimes, settings files and console.
+
+**Bedrock Edition servers.** The start page now asks first which Minecraft you play, **Java Edition** or
+**Bedrock Edition**, and "Server type" shows only that edition's servers (limited-time event loaders appear
+in both). Bedrock offers seven server types, for players on phones, consoles and Windows:
+
+- **Bedrock Dedicated Server**: Mojang's official server. Versions and checksums come from the
+  EndstoneMC/bedrock-server-data list (Mojang's own download list as a fallback); settings, allow list and
+  permissions are kept when a server is updated in place.
+- **LeviLamina** (Windows): BDS with the LeviLamina mod loader, set up by its package manager `lip`, which the
+  app downloads and keeps in its tools folder.
+- **Endstone**: BDS with Python and C++ plugins. `uv` makes a private Python 3.13 in the server folder and
+  installs the chosen Endstone version; Endstone fetches the matching BDS on the first start.
+- **PocketMine-MP**: with PocketMine's own PHP build for the release (the version comes from the release's
+  `build_info.json`). On a PC without IPv6 the first start turns IPv6 off and tries again.
+- **PowerNukkitX** (Java 21) and **Nukkit-MOT** (Java 17+, builds from its Jenkins): Java servers, with the
+  usual Java picker, memory and JVM options.
+- **Dragonfly** (experimental): a Go library, so the app downloads a Go toolchain from the Go module proxy
+  and builds a small server with it. The app's version adds a console (stop, list, say) so the dashboard can
+  run it.
+
+The wizard skips the mods step for them and shows one **Bedrock settings** page (name, game mode,
+difficulty, players, allow list, Xbox sign-in, cheats, permissions, ports, world, distances), written to
+each type's own file: `server.properties` (with each type's own values), `pnx.yml` or `config.toml`. The
+first run checks that the server starts, then the allow list and operators are written to its own lists.
+The router and the firewall get UDP 19132/19133 and TCP 19132 (NetherNet on newer versions), and
+`open_firewall.bat` also lets Minecraft on the same PC join (loopback exemption). Mojang's download site
+needs a browser-like request, which the app now sends to it.
+
+In the dashboard, Bedrock servers have their own ready / join / leave / player list lines, the server
+process is found by its name (bedrock_server, php, dragonfly or java), backups pause saving with
+`save hold` / `save-off`, and the console completes Bedrock commands. Players: Bedrock's `effect`, `xp`
+and `give` syntax, names with spaces, no ban list on BDS. Lists: `allowlist.json` / `permissions.json` on
+BDS, `ops.txt` / `white-list.txt` / ban lists on PocketMine and Nukkit. World: Bedrock's game rules on
+BDS (read back from one `gamerule`), Nukkit's names, none on PocketMine. Settings show each type's own
+file; plugins and mods are `.phar` (PocketMine), `.jar` (Nukkit), `.whl` (Endstone) or folders (LeviLamina).
+Java-only parts (RCON, player details, TPS, Modrinth updates) are hidden for them.
+
+- Fixed: long tile titles in the Performance tab could make the page wider than the window (Spanish).
+
 ## 1.2.0
 
 Four new things in the server dashboard.

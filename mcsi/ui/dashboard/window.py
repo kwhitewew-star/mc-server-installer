@@ -47,7 +47,8 @@ class ServerItem(QWidget):
         self.name.setStyleSheet("font-size:10.5pt;")
         v.addWidget(self.name)
         prov = PROVIDERS.get(server.kind)
-        sub = " · ".join(x for x in ((prov.name if prov else ""), server.mc) if x) or Path(server.script).name
+        edition = "Bedrock" if getattr(prov, "edition", "") == "bedrock" else ""
+        sub = " · ".join(x for x in ((prov.name if prov else ""), server.mc, edition) if x) or Path(server.script).name
         self.sub = ElideLabel(sub, "small")
         v.addWidget(self.sub)
         h.addLayout(v, 1)
@@ -263,7 +264,7 @@ class Dashboard(QWidget):
         self.title.setText(s.name)
         self.title.setToolTip(s.script)
         port = S.port(s)
-        self._lan = local_ip() + ("" if port == 25565 else f":{port}")
+        self._lan = local_ip() + ("" if port == (19132 if S.is_bedrock(s) else 25565) else f":{port}")
         self.addr.setText("📋 " + self._lan)
         self._world = ""
         ctl = self.ctl
@@ -283,11 +284,8 @@ class Dashboard(QWidget):
 
     def _maybe_attach(self, c: Controller):
         """A server started outside the app (its port is taken): follow its log and talk over RCON."""
-        from ...core.ports import in_use
-        port = S.port(c.server)
-
         def check(sig):
-            return in_use(port)
+            return S.port_in_use(c.server)
 
         def ok(busy):
             if busy and c.runner.state == "stopped":
@@ -438,7 +436,7 @@ class Dashboard(QWidget):
         m.addSeparator()
         m.addAction(_("Open server folder"), lambda: open_path(str(c.server.folder)))
         log = S.latest_log(c.server)
-        lg = m.addAction(_("Open latest.log"), lambda: open_path(str(log)))
+        lg = m.addAction(_("Open the log ({0})").format(log.name), lambda: open_path(str(log)))
         lg.setEnabled(log.exists())
         m.addAction(_("Open the start script in a window"), lambda: self._run_outside(c))
         m.addAction(_("Rename…"), self._rename)
@@ -457,7 +455,7 @@ class Dashboard(QWidget):
             return get_bytes("https://api.ipify.org", timeout=6, cache_sec=600).decode().strip()
 
         def ok(ip):
-            addr = ip + ("" if port == 25565 else f":{port}")
+            addr = ip + ("" if port == (19132 if S.is_bedrock(c.server) else 25565) else f":{port}")
             QGuiApplication.clipboard().setText(addr)
             self._note(c, _("Copied {0}. Friends outside your network need port forwarding to use it.").format(addr))
         run_async(get, ok, lambda m: self._note(c, m))

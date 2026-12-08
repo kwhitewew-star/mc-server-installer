@@ -18,8 +18,8 @@ from .port_guide import PortGuide
 RESTART = {"on": False}
 from .pages_setup import Page, ResourcePage, ServerPage, VersionPage, WelcomePage
 from .pages_addons import AddonsPage
-from .pages_config import DonePage, InstallPage, ManagePage, PropsPage, RulesPage, SummaryPage
-from .state import MODE_STEPS, STEP_NAMES, State, run_async
+from .pages_config import BedrockPage, DonePage, InstallPage, ManagePage, PropsPage, RulesPage, SummaryPage
+from .state import BEDROCK_STEPS, MODE_STEPS, STEP_NAMES, State, bedrock, run_async
 from .widgets import ACCENT, ACCENT2, MUTED, TEXT, Background, Button, Glass, Hover, pick_font, qss
 
 
@@ -359,12 +359,14 @@ class MainWindow(QWidget):
         self.pages: dict[str, Page] = {
             "welcome": WelcomePage(st), "server": ServerPage(st), "version": VersionPage(st), "addons": AddonsPage(st),
             "resource": ResourcePage(st), "props": PropsPage(st), "rules": RulesPage(st),
+            "bedrock": BedrockPage(st),
             "manage": ManagePage(st), "summary": SummaryPage(st), "install": InstallPage(st),
             "done": DonePage(st)}
         for pg in self.pages.values():
             self.stack.addWidget(pg)
             pg.changed.connect(self.refresh_nav)
         self.pages["welcome"].mode_changed.connect(self._mode)
+        self.pages["welcome"].edition_changed.connect(self._edition)
         self.pages["install"].finished.connect(self._installed)
         self.pages["done"].restart.connect(self._restart)
         self.pages["done"].back_to.connect(self._back_to)
@@ -794,12 +796,19 @@ class MainWindow(QWidget):
             return ["welcome", "server", "resource", "summary", "install", "done"]
         if self.st.modpack:    # the modpack decides the version and the mods
             return [s for s in MODE_STEPS[self.st.mode] if s not in ("version", "addons")]
+        if bedrock(self.st.server):
+            return BEDROCK_STEPS[self.st.mode]
         return MODE_STEPS[self.st.mode]
 
     def _steps_changed(self):
         self.reached = min(self.reached, self.idx)
         self.rail.set_steps(self.steps, self.idx, self.reached)
         self.refresh_nav()
+
+    def _edition(self, e):
+        self.pages["server"].show_modpack(None)
+        self._steps_changed()
+        self._sync_gl()
 
     def _mode(self, m):
         self.reached = min(self.reached, 0)

@@ -160,22 +160,49 @@ def scripts_in(folder: Path) -> list[Path]:
 
 
 # ------------------------------------------------------------------ server.properties
+def is_bedrock(server: Server) -> bool:
+    from .bedrock import is_bedrock as be
+    return be(server.kind)
+
+
 def properties(server: Server) -> dict[str, str]:
+    """server.properties (Bedrock servers: their own settings, by the Java Edition key names)."""
+    if is_bedrock(server):
+        from . import bedrock
+        return bedrock.read_props(server.folder, server.kind)
     return props.read(server.folder / "server.properties")
 
 
 def set_properties(server: Server, changes: dict) -> None:
+    if is_bedrock(server):
+        from . import bedrock
+        bedrock.write_props(server.folder, server.kind, changes)
+        return
     props.update(server.folder / "server.properties", changes)
 
 
 def port(server: Server) -> int:
+    if is_bedrock(server):
+        from . import bedrock
+        return bedrock.port_of(server.folder, server.kind)
     try:
         return int(properties(server).get("server-port", "25565") or 25565)
     except ValueError:
         return 25565
 
 
+def port_in_use(server: Server) -> bool:
+    """Is the server's port taken right now (= the server, or something else, is running)? Bedrock uses UDP."""
+    from .ports import in_use, in_use_udp
+    p = port(server)
+    if is_bedrock(server):        # RakNet on UDP; newer Bedrock servers also take NetherNet connections on TCP
+        return in_use_udp(p) or in_use(p)
+    return in_use(p)
+
+
 def rcon_settings(server: Server) -> tuple[bool, int, str]:
+    if is_bedrock(server):
+        return False, 0, ""                 # Bedrock servers have no RCON
     p = properties(server)
     on = p.get("enable-rcon", "false").strip().lower() == "true"
     try:
@@ -204,6 +231,9 @@ def level_name(server: Server) -> str:
 
 # ------------------------------------------------------------------ worlds
 def world_dirs(server: Server) -> list[Path]:
+    if is_bedrock(server):
+        from . import bedrock
+        return bedrock.world_dirs(server.folder, server.kind)
     lv = level_name(server)
     return [d for d in (server.folder / lv, server.folder / f"{lv}_nether", server.folder / f"{lv}_the_end")
             if d.is_dir()]
@@ -369,6 +399,9 @@ class Addon:
 
 
 def addon_dirs(server: Server) -> list[tuple[str, Path, Path]]:
+    if is_bedrock(server):
+        from . import bedrock
+        return [(k, on, off) for k, on, off, _pat in bedrock.addon_dirs(server.folder, server.kind)]
     f = server.folder
     out = []
     if (f / "mods").is_dir() or (f / "mods_disabled").is_dir():
@@ -394,11 +427,22 @@ def _plugin_name(path: Path) -> str:
 def list_addons(server: Server) -> list[Addon]:
     from . import modscan
     out = []
+    pattern = "*.jar"
+    if is_bedrock(server):
+        from . import bedrock
+        pats = {k: pat for k, _on, _off, pat in bedrock.addon_dirs(server.folder, server.kind)}
     for kind, on_dir, off_dir in addon_dirs(server):
+        if is_bedrock(server):
+            pattern = pats.get(kind, "*")
         for d, enabled in ((on_dir, True), (off_dir, False)):
             if not d.is_dir():
                 continue
-            for p in sorted(d.glob("*.jar"), key=lambda x: x.name.lower()):
+            for p in sorted(d.glob(pattern), key=lambda x: x.name.lower()):
+                if is_bedrock(server):
+                    if p.name.startswith("."):
+                        continue
+                    out.append(Addon(p, enabled, p.stem if p.is_file() else p.name, kind))
+                    continue
                 if kind == "mod":
                     info = modscan.read_mod(p)
                     name = (info.name or info.id) if info else ""
@@ -416,7 +460,10 @@ def set_addon(server: Server, addon: Addon, enabled: bool) -> Addon:
         dst_dir.mkdir(exist_ok=True)
         dst = dst_dir / addon.file
         if dst.exists() and dst != addon.path:
-            dst.unlink()
+            if dst.is_dir():
+                shutil.rmtree(dst)
+            else:
+                dst.unlink()
         shutil.move(str(addon.path), str(dst))
         return Addon(dst, enabled, addon.name, addon.kind)
     return addon
@@ -424,6 +471,15 @@ def set_addon(server: Server, addon: Addon, enabled: bool) -> Addon:
 
 def add_addon_file(server: Server, src: Path) -> Path:
     dirs = addon_dirs(server)
+    if not dirs and is_bedrock(server):
+        raise ValueError(_("This server type has no mods or plugins."))
+    if is_bedrock(server) and server.kind == "levilamina" and Path(src).suffix.lower() == ".zip":
+        d = dirs[0][1] / Path(src).stem        # a LeviLamina mod is a folder: unpack the zip into its own one
+        with zipfile.ZipFile(src) as z:
+            for n in z.namelist():
+                _check_member(d, n)
+            z.extractall(d)
+        return d
     if not dirs:
         kind = "plugin" if server.kind in ("paper", "purpur", "folia", "spigot", "bukkit", "leaf", "pufferfish") \
             else "mod"
@@ -499,6 +555,9 @@ LISTS = {"ops": "ops.json", "whitelist": "whitelist.json", "bans": "banned-playe
 
 
 def read_list(server: Server, which: str) -> list[dict]:
+    if is_bedrock(server):
+        from . import bedrock
+        return bedrock.read_list(server.folder, server.kind, which)
     try:
         data = json.loads((server.folder / LISTS[which]).read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
@@ -527,6 +586,10 @@ def lookup_uuid(name: str, online: bool) -> str:
 
 def edit_list(server: Server, which: str, name: str, add: bool, reason: str = "") -> None:
     """Change ops / whitelist / bans while the server is stopped (it reads the files when it starts)."""
+    if is_bedrock(server):
+        from . import bedrock
+        bedrock.edit_list(server.folder, server.kind, which, name, add, reason)
+        return
     if which == "ipbans":
         entries = [e for e in read_list(server, which) if e.get("ip") != name]
         if add:
@@ -552,6 +615,9 @@ def _now() -> str:
 
 # ------------------------------------------------------------------ logs
 def latest_log(server: Server) -> Path:
+    if is_bedrock(server):
+        from . import bedrock
+        return bedrock.log_file(server.folder, server.kind)
     return server.folder / "logs" / "latest.log"
 
 

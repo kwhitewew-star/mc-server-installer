@@ -587,3 +587,8 @@ PROVIDERS: dict[str, Provider] = {p.key: p for p in [
              _("Choose loader")),
     Banner("banner", "Banner", _("Fabric mods + plugins"), "hybrid", "#4ade80", _("Experimental"), experimental=True),
 ]}
+
+# Bedrock Edition servers (kind "bedrock"), in their own module
+from .bedrock import BEDROCK  # noqa: E402
+
+PROVIDERS.update({p.key: p for p in BEDROCK})

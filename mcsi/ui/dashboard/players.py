@@ -6,6 +6,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QCompleter, QHBoxLayout, QLineEdit, QListWidgetItem, QVBoxLayout, QWidget
 
 from ...i18n import _
+from ...core import bedrock as B
 from ...core import servers as S
 from ...core.versions import at_least
 from ..state import run_async
@@ -135,12 +136,10 @@ class PlayersTab(Tab):
         self.hearts = spin(2, 10, 10, step=2, suffix=" ♥")
         add(ActionRow(_("Heal"), [self.hearts, _("hearts")], _("Apply"), self._heal))
         self.food = spin(1, 10, 10, suffix=" 🍗")
-        add(ActionRow(_("Feed"), [self.food, _("hunger bars")], _("Apply"),
-                      lambda: self._cmd(f"effect give {{t}} minecraft:saturation 1 {self.food.value() * 2 - 1} true")))
+        add(ActionRow(_("Feed"), [self.food, _("hunger bars")], _("Apply"), self._feed))
         self.xp = spin(-10000, 100000, 10, 96)
         self.xp_unit = combo([("levels", _("levels")), ("points", _("points"))], 110)
-        add(ActionRow(_("Experience"), [self.xp, self.xp_unit], _("Give"),
-                      lambda: self._cmd(f"xp add {{t}} {self.xp.value()} {self.xp_unit.currentData()}")))
+        add(ActionRow(_("Experience"), [self.xp, self.xp_unit], _("Give"), self._give_xp))
         self.effect = combo(EFFECTS, 150)
         self.secs = spin(0, 1_000_000, 300, 88, 30)
         self.secs.setSpecialValueText(_("Forever"))
@@ -177,20 +176,47 @@ class PlayersTab(Tab):
         add(ActionRow(_("Kick · ban"), [self.punish, (self.reason, 1)], _("Apply"), self._punish, "danger"),
             single=True)
         v.addStretch(1)
+        self.be_note = label(_("Dragonfly only understands a few console commands (list, say, stop), so these "
+                               "buttons are off for it."), "small", True)
+        self.be_note.hide()
+        self.root.addWidget(self.be_note)
         self.root.addWidget(scroll(page), 1)
+
+    # ---- Bedrock ----
+    def family(self) -> str:
+        """"" for Java Edition servers, else the Bedrock family (bds, pmmp, nukkit, dragonfly)."""
+        return B.family_of(self.ctl.server.kind) if self.ctl else ""
+
+    def _feed(self):
+        lv = self.food.value() * 2 - 1
+        if self.family():
+            self._cmd(f"effect {{t}} saturation 1 {lv} true")
+        else:
+            self._cmd(f"effect give {{t}} minecraft:saturation 1 {lv} true")
+
+    def _give_xp(self):
+        n, unit = self.xp.value(), self.xp_unit.currentData()
+        if self.family():
+            self._cmd(f"xp {n}{'L' if unit == 'levels' else ''} {{t}}")
+        else:
+            self._cmd(f"xp add {{t}} {n} {unit}")
 
     # ---- who ----
     def target(self) -> str:
         text = self.who.currentText().strip()
         i = self.who.findText(text)
         if i >= 0:
-            return self.who.itemData(i)
-        return text or "@a"
+            t = self.who.itemData(i)
+        else:
+            t = text or "@a"
+        if self.family() and " " in t and not t.startswith('"'):
+            t = f'"{t}"'                           # Bedrock gamertags may hold spaces
+        return t
 
     def _show_target(self):
         t = self.target()
         self.to.setText(_("Everything below goes to everyone who is online.") if t == "@a" else "")
-        live = bool(self.ctl and self.ctl.runner.can_command)
+        live = bool(self.ctl and self.ctl.runner.can_command) and self.family() != "dragonfly"
         for r in self.rows:
             r.btn.setEnabled(live and not (t == "@a" and r in self.single))
         if hasattr(self, "attr_reset"):
@@ -231,10 +257,17 @@ class PlayersTab(Tab):
 
     def _heal(self):
         # instant_health heals 2 hearts per tick at level 1 (its duration counts ticks, not seconds)
-        self._cmd(f"effect give {{t}} minecraft:instant_health {max(1, round(self.hearts.value() / 2))} 0 true")
+        n = max(1, round(self.hearts.value() / 2))
+        if self.family():
+            self._cmd(f"effect {{t}} instant_health 1 {n - 1} true")
+        else:
+            self._cmd(f"effect give {{t}} minecraft:instant_health {n} 0 true")
 
     def _give_effect(self):
         sec = self.secs.value()
+        if self.family():
+            self._cmd(f"effect {{t}} {self.effect.currentData()} {sec or 1000000} {self.amp.value() - 1}")
+            return
         mc, d = (self.ctl.server.mc if self.ctl else ""), self.data
         if d is not None and d.exact:
             ok = d.has("effect", "give", "targets", "effect", "infinite")
@@ -246,11 +279,16 @@ class PlayersTab(Tab):
 
     def _clear_effect(self):
         e = self.clear.currentData()
+        if self.family():
+            self._cmd("effect {t} clear")
+            return
         self._cmd("effect clear {t}" + (f" minecraft:{e}" if e else ""))
 
     def _give_item(self):
         it = self.item.text().strip().lower().replace(" ", "_")
-        if it:
+        if it and self.family():
+            self._cmd(f"give {{t}} {it.replace('minecraft:', '')} {self.count.value()}")
+        elif it:
             self._cmd(f"give {{t}} {it if ':' in it else 'minecraft:' + it} {self.count.value()}")
 
     def _item_completer(self, items):
@@ -329,6 +367,15 @@ class PlayersTab(Tab):
 
     def show_server(self):
         self.sync_data()
+        fam = self.family()
+        self.info_btn.setVisible(not fam)                # player details read Java's entity data
+        self.attr_row.setVisible(not fam and (self.data is None or self.data.has("attribute")))
+        self.be_note.setVisible(fam == "dragonfly")
+        punish = [("kick", _("Kick"))] + ([] if fam == "bds" else [("ban", _("Ban")), ("pardon", _("Unban"))])
+        if [self.punish.itemData(i) for i in range(self.punish.count())] != [k for k, _t in punish]:
+            self.punish.clear()
+            for k, t in punish:
+                self.punish.addItem(t, k)
         self.refresh_online()
 
     def state_changed(self, st):
@@ -405,6 +452,11 @@ class ListsTab(Tab):
                 ("whitelist", True): "whitelist add {n}", ("whitelist", False): "whitelist remove {n}",
                 ("bans", True): "ban {n}", ("bans", False): "pardon {n}",
                 ("ipbans", True): "ban-ip {n}", ("ipbans", False): "pardon-ip {n}"}
+        fam = B.family_of(c.server.kind)
+        if fam == "bds":
+            cmds[("whitelist", True)], cmds[("whitelist", False)] = "allowlist add {n}", "allowlist remove {n}"
+            if " " in name:
+                name = f'"{name}"'
         if c.runner.can_command:
             c.command(cmds[(self.which, add)].format(n=name))
             QTimer.singleShot(1200, self.refresh_lists)
@@ -431,9 +483,23 @@ class ListsTab(Tab):
             self.wl_toggle.setChecked(not on)
             return
         if c.runner.can_command:
-            c.command("whitelist on" if on else "whitelist off")
+            word = "allowlist" if B.family_of(c.server.kind) == "bds" else "whitelist"
+            c.command(f"{word} on" if on else f"{word} off")
 
     def show_server(self):
+        fam = B.family_of(self.ctl.server.kind) if self.ctl else ""
+        kinds = [("ops", _("Operators (OP)")), ("whitelist", _("Whitelist"))]
+        if fam != "bds":                          # BDS has no ban list
+            kinds += [("bans", _("Banned players")), ("ipbans", _("Banned IPs"))]
+        if [self.kind.itemData(i) for i in range(self.kind.count())] != [k for k, _t in kinds]:
+            cur = self.kind.currentData()
+            self.kind.blockSignals(True)
+            self.kind.clear()
+            for k, t in kinds:
+                self.kind.addItem(t, k)
+            self.kind.setCurrentIndex(max(0, self.kind.findData(cur)))
+            self.kind.blockSignals(False)
+        self.setEnabled(fam != "dragonfly")
         self.refresh_lists()
         self.state_changed(self.ctl.runner.state if self.ctl else "stopped")
 

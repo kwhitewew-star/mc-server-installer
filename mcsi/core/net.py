@@ -9,12 +9,21 @@ import os
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
 # PaperMC requires a User-Agent that includes contact info.
 USER_AGENT = "MCServerInstaller/3.0 (https://github.com/mc-server-installer)"
+# Mojang's Bedrock server downloads hang for anything that does not look like a web browser.
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+BROWSER_HOSTS = ("minecraft.net", "minecraft-services.net")
+
+
+def user_agent(url: str) -> str:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return BROWSER_UA if any(host == h or host.endswith("." + h) for h in BROWSER_HOSTS) else USER_AGENT
 
 _ssl_ctx: Optional[ssl.SSLContext] = None
 
@@ -47,7 +56,7 @@ def _switch_to_certifi() -> bool:
 
 def _open(url: str, timeout: float, method: str = "GET", headers: Optional[dict] = None):
     req = urllib.request.Request(url, method=method, headers={
-        "User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})})
+        "User-Agent": user_agent(url), "Accept": "*/*", **(headers or {})})
     return urllib.request.urlopen(req, timeout=timeout, context=_context())
 
 

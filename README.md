@@ -2,7 +2,7 @@
 
 **English** · [한국어](README.ko.md)
 
-A step-by-step desktop installer for Minecraft Java Edition servers. You pick a server type and a version,
+A step-by-step desktop installer for Minecraft Java Edition and Bedrock Edition servers. You pick a server type and a version,
 adjust as many or as few settings as you like, and it downloads everything, writes the config, opens your
 router's port and starts the server once to check that it works.
 
@@ -16,6 +16,14 @@ router's port and starts the server once to check that it works.
   Forge, NeoForge · hybrids Mohist, Youer, Arclight, Banner.
   Version and build lists come live from each project's official API (Mojang, PaperMC Fill v3, Purpur,
   Fabric/Quilt meta, Forge/NeoForge Maven, MohistMC, GitHub releases).
+- **7 Bedrock Edition server types** (players on phones, consoles and Windows; pick Java or Bedrock on the start page): Mojang's official
+  **Bedrock Dedicated Server**, **LeviLamina** (BDS + mod loader, through its `lip` package manager; Windows),
+  **Endstone** (BDS + Python/C++ plugins, in its own Python made by `uv`), **PocketMine-MP** (with
+  PocketMine's own PHP), **PowerNukkitX** and **Nukkit-MOT** (Java), and **Dragonfly** (Go: the app builds
+  a small server program with it, console included). Whatever a type needs (PHP, Python, Go, lip) is
+  downloaded for it; nothing is installed system-wide. One Bedrock settings page is written to each type's
+  own file (`server.properties`, `pnx.yml`, `config.toml`), UDP ports are opened in the router and firewall,
+  and the dashboard knows each type's console, player lists, game rules, plugins and worlds.
 - **Three setup modes**: Quick (type, version, folder), Standard (43 common settings) and Detailed
   (all 144 options: the full `server.properties`, game rules and launch options), with search and grouping.
 - **Version-aware**: knows the year-based 26.x versions, the Java each version needs, properties that moved
@@ -127,6 +135,8 @@ mcsi/
     update.py      new-version check
     servers.py     dashboard: server list, server.properties, backups, mods, RAM, player lists
     runner.py      dashboard: runs a start script, reads its console, follows a server started elsewhere
+    bedrock.py     Bedrock Edition server types: downloads, runtimes, settings files, player lists
+    bedrock_install.py   the install pipeline for Bedrock servers
     perf.py        dashboard: TPS commands per server type, reading their answers, lag watch
     snbt.py        dashboard: reads /data get answers (player details)
     modupdate.py   dashboard: mod / plugin updates and version readiness, by SHA-1 on Modrinth
@@ -137,7 +147,7 @@ mcsi/
   ui/          PyQt6 windows, pages and widgets
   gfx/         OpenGL background, GLSL shaders and server animations
   i18n/        translation catalogs (<code>.json)
-  assets/      app icon, bundled event loader jars
+  assets/      app icon, bundled event loader jars, the Dragonfly server's main.go
 events/src/    the event loader (one small Java program, built per event)
 scripts/       selftest.py, screenshots.py, i18n_sync.py, build_exe.py, build_events.py
 tests/         offline tests with fake APIs and a fake Java

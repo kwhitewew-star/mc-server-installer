@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from ...core import perf, servers as S
 from ...i18n import _
-from ..widgets import ACCENT, MUTED, OK, TEXT, WARN, Glass, label
+from ..widgets import ACCENT, MUTED, OK, TEXT, WARN, ElideLabel, Glass, label
 from .common import Segmented, Tab, scroll
 
 BAD = "#fb7185"
@@ -42,10 +42,10 @@ class Tile(Glass):
         v = QVBoxLayout(self)
         v.setContentsMargins(14, 10, 14, 10)
         v.setSpacing(2)
-        self.title = label(title, "small")
+        self.title = ElideLabel(title, "small")     # long titles in some languages must not widen the row
         self.value = QLabel("—")
         self.value.setStyleSheet(f"color:{TEXT}; font-size:17pt; font-weight:700; background:transparent;")
-        self.sub = label("", "small")
+        self.sub = ElideLabel("", "small")
         self.sub.setStyleSheet(f"color:{MUTED}; font-size:8.6pt;")
         for w in (self.title, self.value, self.sub):
             v.addWidget(w)
@@ -278,8 +278,14 @@ class SpeedTab(Tab):
         self.c_mem.set_data(samples, span, top)
         self.c_ppl.set_data(samples, span, float(max(maxp, max([s.players for s in samples] + [1]))))
         cmd = c.speed_command()
-        self.c_tps.empty = "" if cmd else _("This server type does not report TPS (vanilla before 1.20.3): "
-                                            "CPU and memory still show how busy it is.")
+        if cmd:
+            self.c_tps.empty = ""
+        elif S.is_bedrock(c.server):
+            self.c_tps.empty = _("Bedrock servers do not report TPS to the console: CPU and memory still show how "
+                                 "busy it is.")
+        else:
+            self.c_tps.empty = _("This server type does not report TPS (vanilla before 1.20.3): "
+                                 "CPU and memory still show how busy it is.")
         live = c.runner.state in ("running", "attached")
         tps = c.hist.last_tps if live else None
         text, col = tps_status(tps) if cmd else (_("— not reported"), MUTED)

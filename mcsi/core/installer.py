@@ -219,6 +219,9 @@ class Installer:
     def execute(self) -> Launch:
         p, v = self.plan, self.plan.values
         prov = PROVIDERS[p.server]
+        if getattr(prov, "edition", "java") == "bedrock":
+            from . import bedrock_install
+            return bedrock_install.execute(self)
         self.folder.mkdir(parents=True, exist_ok=True)
         stop_leftover_servers(self.folder, self.log)
         if server_running_in(self.folder):

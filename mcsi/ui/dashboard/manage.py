@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLineEdit, Q
                              QMessageBox, QStackedWidget, QTimeEdit, QVBoxLayout, QWidget)
 
 from ...i18n import _
+from ...core import bedrock as B
 from ...core import discord, schema, servers as S
 from ..state import open_path, run_async
 from ..widgets import ACCENT, ElideLabel, Glass, NoWheelCombo, NoWheelSpin, Toggle, label
@@ -23,6 +24,19 @@ KEEP_ON_RESET = {"server-port", "server-ip", "level-name", "level-seed", "level-
                  "enable-rcon", "rcon.port", "rcon.password", "query.port", "motd"}
 
 
+# Bedrock settings files: the app's names for their common keys (the same as on the Bedrock settings page)
+_BE = {sp.key: sp.label for sp in schema.BEDROCK}
+BE_LABELS = {"server-name": _BE["be:name"], "motd": _BE["be:name"], "gamemode": _BE["be:gamemode"],
+             "difficulty": _BE["be:difficulty"], "max-players": _BE["be:max-players"],
+             "allow-list": _BE["be:allow-list"], "white-list": _BE["be:allow-list"],
+             "online-mode": _BE["be:online-mode"], "xbox-auth": _BE["be:online-mode"],
+             "allow-cheats": _BE["be:allow-cheats"], "default-player-permission-level": _BE["be:permission"],
+             "pvp": _BE["be:pvp"], "server-port": _BE["be:port"], "server-portv6": _BE["be:portv6"],
+             "level-name": _BE["be:level-name"], "level-seed": _BE["be:level-seed"],
+             "view-distance": _BE["be:view-distance"], "tick-distance": _BE["be:tick-distance"],
+             "texturepack-required": _BE["be:texturepack-required"]}
+
+
 class SettingsTab(Tab):
     def __init__(self, dash):
         super().__init__(dash)
@@ -33,7 +47,8 @@ class SettingsTab(Tab):
         self.name = QLineEdit()
         self.name.setMinimumWidth(120)
         r.addWidget(self.name, 1)
-        r.addWidget(label(_("Memory (GB)"), "small"))
+        self.ram_lbl = label(_("Memory (GB)"), "small")
+        r.addWidget(self.ram_lbl)
         self.ram = spin(1, 256, 4, 80)
         r.addWidget(self.ram)
         self.root.addLayout(r)
@@ -60,6 +75,7 @@ class SettingsTab(Tab):
         self.holder = QVBoxLayout()
         self.root.addLayout(self.holder, 1)
         self.loaded: dict = {}
+        self._file = None                  # Bedrock: the settings file shown
 
     def show_server(self):
         c = self.ctl
@@ -73,20 +89,29 @@ class SettingsTab(Tab):
         self.rcon_lbl.setText(_("RCON is on (port {0}): the dashboard can send commands even when the server "
                                 "was started outside the app.").format(rport) if on and pw else
                               _("RCON is off: commands only work when the server is started from the dashboard."))
-        self.rcon_btn.setVisible(not (on and pw))
-        raw = S.properties(s)
+        be = S.is_bedrock(s)
+        self.rcon_btn.setVisible(not (on and pw) and not be)        # Bedrock servers have no RCON
+        has_ram = not be or bool(S.ram_files(s))
+        self.ram.setVisible(has_ram)
+        self.ram_lbl.setVisible(has_ram)
+        self._file = B.settings_file(s.folder, s.kind) if be else None
+        from ...core import props as P
+        raw = P.read(self._file) if self._file is not None and self._file.name == "server.properties" \
+            else S.properties(s)
         from ...core.props import typed
-        specs = list(schema.PROPS)
+        specs = [] if be else list(schema.PROPS)
         known = {sp.key for sp in specs}
-        other = _("Other (not known to this app)")
+        other = (self._file.name if self._file is not None else _("Settings")) if be else \
+            _("Other (not known to this app)")
         for key, text in raw.items():                      # keys added by mods or newer versions: keep them editable
             if key in known:
                 continue
             low = text.strip().lower()
+            title = BE_LABELS.get(key, key) if be else key
             if low in ("true", "false"):
-                specs.append(schema.S(key, key, "bool", low == "true", other, level="b"))
+                specs.append(schema.S(key, title, "bool", low == "true", other, level="b"))
             else:
-                specs.append(schema.S(key, key, "str", text, other, level="b"))
+                specs.append(schema.S(key, title, "str", text, other, level="b"))
         vals = {}
         for sp in specs:
             vals[sp.key] = typed(raw[sp.key], sp.default) if sp.key in raw and sp.key in known else sp.default
@@ -136,7 +161,10 @@ class SettingsTab(Tab):
         vals = self.panel.st.values
         changes = {k: v for k, v in vals.items() if self.loaded.get(k) != v}
         try:
-            if changes:
+            if changes and self._file is not None and self._file.name == "server.properties":
+                from ...core import props as P
+                P.update(self._file, changes)          # Bedrock: the file's own keys, as shown
+            elif changes:
                 S.set_properties(c.server, changes)
         except OSError as e:
             self.saved.setText(_("Could not save server.properties: {0}").format(e))
@@ -347,12 +375,17 @@ class AddonsTab(Tab):
         c = self.ctl
         if not c:
             return
-        f, _x = QFileDialog.getOpenFileNames(self, _("Add mods or plugins"), str(Path.home() / "Downloads"),
-                                             _("Java archives (*.jar)"))
+        if S.is_bedrock(c.server):
+            pats = [pat for _k, _on, _off, pat in B.addon_dirs(c.server.folder, c.server.kind)]
+            pat = "*.zip" if c.server.kind == "levilamina" else (pats[0] if pats else "*")
+            filt = _("Mods and plugins ({0})").format(pat)
+        else:
+            filt = _("Java archives (*.jar)")
+        f, _x = QFileDialog.getOpenFileNames(self, _("Add mods or plugins"), str(Path.home() / "Downloads"), filt)
         for p in f:
             try:
                 S.add_addon_file(c.server, Path(p))
-            except OSError as e:
+            except (OSError, ValueError) as e:
                 self.count.setText(str(e))
         self.show_server()
 
@@ -373,6 +406,9 @@ class AddonsTab(Tab):
         c = self.ctl
         if not c:
             return
+        be = S.is_bedrock(c.server)
+        for b in (self.check_btn, self.compat_btn, self.compat_ver):       # Modrinth has Java Edition files only
+            b.setVisible(not be)
         items = S.list_addons(c.server)
         q = self.search.text().strip().lower()
         on = sum(1 for a in items if a.enabled)

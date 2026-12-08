@@ -28,12 +28,26 @@ MODE_STEPS = {
 }
 STEP_NAMES = {"welcome": _("Start"), "server": _("Server type"), "version": _("Version"), "addons": _("Mods · plugins"), "resource": _("Location · performance"),
               "props": _("Server settings"), "rules": _("Game rules"), "manage": _("Manage & launch"), "summary": _("Review"),
-              "install": _("Install"), "done": _("Done")}
+              "install": _("Install"), "done": _("Done"), "bedrock": _("Bedrock settings")}
+# Bedrock Edition servers: no mods step and their own settings page
+BEDROCK_STEPS = {
+    "quick": ["welcome", "server", "version", "resource", "summary", "install", "done"],
+    "standard": ["welcome", "server", "version", "resource", "bedrock", "manage", "summary", "install", "done"],
+    "detailed": ["welcome", "server", "version", "resource", "bedrock", "manage", "summary", "install", "done"],
+}
+
+
+def bedrock(server: str):
+    """The Bedrock provider for a server key, or None for Java Edition servers."""
+    from ..core.providers import PROVIDERS
+    p = PROVIDERS.get(server)
+    return p if getattr(p, "edition", "java") == "bedrock" else None
 
 
 @dataclass
 class State:
     mode: str = "standard"
+    edition: str = "java"                             # java | bedrock (chosen first, on the start page)
     server: str = "paper"
     event: str = ""                                   # limited-time event loader picked instead (not saved)
     modpack: Optional[dict] = None                    # modpack.Pack.to_dict() when installing a modpack (not saved)
@@ -84,7 +98,7 @@ class State:
             s.mode = d.get("mode", s.mode)
             s.values["manage:first_run"] = bool(s.app.get("first_run_default", True))
             return s
-        for k in ("mode", "server", "mc", "build", "snapshots", "folder", "folder_custom", "ram", "java",
+        for k in ("mode", "edition", "server", "mc", "build", "snapshots", "folder", "folder_custom", "ram", "java",
                   "addons", "addons_ctx"):
             if k in d:
                 setattr(s, k, d[k])
@@ -96,6 +110,10 @@ class State:
                 s.values[k] = v
         if s.mode not in MODE_STEPS:
             s.mode = "standard"
+        if s.edition not in ("java", "bedrock"):
+            s.edition = "java"
+        if (s.edition == "bedrock") != bool(bedrock(s.server)):        # the saved type must match the edition
+            s.server, s.mc, s.build = ("bds" if s.edition == "bedrock" else "paper"), "", ""
         return s
 
     def changed_count(self) -> int:

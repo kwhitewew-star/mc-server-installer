@@ -9,6 +9,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from ...i18n import _
+from ...core import bedrock as B
 from ...core import schema, servers as S
 from ...core.versions import uses_snake_gamerules
 from ..widgets import ElideLabel, Toggle, label
@@ -65,7 +66,8 @@ class QuickTab(Tab):
                            ("whitelist reload", _("Reload whitelist"))], 230)
         add(ActionRow(_("Server task"), [self.task], _("Run"), lambda: self._cmd(self.task.currentData())))
 
-        g, gv = section(_("Game rules"))
+        self.rules_box = g = section(_("Game rules"))[0]
+        gv = g.layout()
         head = QHBoxLayout()
         head.addWidget(label(_("Changes apply right away. Current values are read from the server when you open "
                                "this tab."), "small", True), 1)
@@ -98,8 +100,20 @@ class QuickTab(Tab):
             self.msg.clear()
 
     # ---- game rules: every rule the server's version has, under the name that version uses
+    BDS_INT = ("spawnradius", "playerssleepingpercentage", "randomtickspeed", "functioncommandlimit",
+               "maxcommandchainlength")
+
     def _rule_list(self, d) -> list[dict]:
+        fam = B.family_of(self.ctl.server.kind) if self.ctl else ""
+        if fam == "bds":                    # Bedrock's own rules (lower case names)
+            return [{"name": n, "spec": None, "label": t, "bool": n not in self.BDS_INT, "min": 0,
+                     "max": 1_000_000, "inv": False} for n, t in B.BDS_RULES]
+        if fam in ("pmmp", "dragonfly"):    # no /gamerule
+            return []
         fav = lambda sp: sp.level == "b" or sp.rule_old in self.RULES_EXTRA      # noqa: E731
+        if fam == "nukkit":                 # Nukkit: Java's old camelCase names
+            return [{"name": sp.rule_old, "spec": sp, "bool": sp.type == "bool", "min": sp.min, "max": sp.max,
+                     "inv": False} for sp in schema.RULES if fav(sp) and sp.rule_old and not sp.invert_old]
         node = d.node("gamerule") if d is not None else None
         if not node or not node.get("children"):
             c = self.ctl
@@ -141,7 +155,7 @@ class QuickTab(Tab):
         self.rules = self._rule_list(d)
         for r in self.rules:
             sp = r["spec"]
-            title = sp.label if sp else RULE_LABELS.get(r["name"]) or pretty(
+            title = sp.label if sp else r.get("label") or RULE_LABELS.get(r["name"]) or pretty(
                 re.sub(r"(?<=[a-z])(?=[A-Z])", "_", r["name"]).lower())
             cell = QHBoxLayout()
             cell.setContentsMargins(0, 0, 0, 0)
@@ -162,6 +176,7 @@ class QuickTab(Tab):
             r.update(w=w, box=box, hay=f"{title} {r['name']} {sp.desc if sp else ''}".lower())
             self.live.append(w)
         self._lay_rules()
+        self.rules_box.setVisible(bool(self.rules))
         self.state_changed(self.ctl.runner.state if self.ctl else "stopped")
 
     def _lay_rules(self):
@@ -186,9 +201,24 @@ class QuickTab(Tab):
             val = "true" if (val != r["inv"]) else "false"
         self.ctl.command(f"gamerule {r['name']} {val}")
 
+    def _tasks(self):
+        """Server tasks this server type understands."""
+        fam = B.family_of(self.ctl.server.kind) if self.ctl else ""
+        tasks = {"": [("save-all", _("Save the world")), ("kill @e[type=item]", _("Remove dropped items")),
+                      ("whitelist reload", _("Reload whitelist"))],
+                 "bds": [("kill @e[type=item]", _("Remove dropped items")), ("allowlist reload", _("Reload whitelist"))],
+                 "pmmp": [("save-all", _("Save the world"))],
+                 "nukkit": [("save-all", _("Save the world")), ("kill @e[type=item]", _("Remove dropped items"))],
+                 "dragonfly": []}[fam]
+        if [self.task.itemData(i) for i in range(self.task.count())] != [k for k, _t in tasks]:
+            self.task.clear()
+            for k, t in tasks:
+                self.task.addItem(t, k)
+
     def show_server(self):
         c = self.ctl
         self.sync_data()
+        self._tasks()
         self.state_changed(c.runner.state if c else "stopped")
         if not c:
             return
@@ -198,8 +228,13 @@ class QuickTab(Tab):
         if c.runner.can_command and self._queried != (c.server.id, c.runner.started_at):
             self._queried = (c.server.id, c.runner.started_at)
             c.runner.quiet_rules_until = time.time() + 5
-            for r in self.rules:
-                c.runner.send(f"gamerule {r['name']}")
+            if B.family_of(c.server.kind) == "bds":
+                c.runner.send("gamerule")        # BDS lists every rule in one line
+            elif B.is_bedrock(c.server.kind):
+                pass                             # Nukkit does not print a rule's value in a form we can read
+            else:
+                for r in self.rules:
+                    c.runner.send(f"gamerule {r['name']}")
             QTimer.singleShot(1500, self._read_rules)
             QTimer.singleShot(4000, self._read_rules)
 
@@ -225,5 +260,7 @@ class QuickTab(Tab):
     def state_changed(self, st):
         ok = bool(self.ctl and self.ctl.runner.can_command)
         self.banner.setVisible(not ok)
+        if self.ctl and B.family_of(self.ctl.server.kind) == "dragonfly":
+            ok = False                           # Dragonfly's console knows only list, say and stop
         for w in self.live:
             w.setEnabled(ok)

@@ -229,7 +229,40 @@ MANAGE: list[S] = [
       _("Creates the world, applies game rules and ops, then stops"), "b"),
 ]
 
-ALL: list[S] = PROPS + RULES + LAUNCH + MANAGE
+# ---------------------------------------------------------------- Bedrock Edition servers
+# One set for all seven Bedrock server types; bedrock.write_settings turns them into each one's own file.
+BE_DIFF = [("peaceful", _("Peaceful")), ("easy", _("Easy")), ("normal", _("Normal")), ("hard", _("Hard"))]
+BE_PERMS = [("visitor", _("Visitor (can only look)")), ("member", _("Member (normal player)")),
+            ("operator", _("Operator (can use commands)"))]
+BEDROCK: list[S] = [
+    S("be:name", _("Server name"), "str", "Bedrock Server", _("Basics"), _("Shown in the friends and servers list"), "b"),
+    S("be:gamemode", _("Game mode"), "choice", "survival", _("Basics"), "", "b", choices=MODES[:3]),
+    S("be:difficulty", _("Difficulty"), "choice", "easy", _("Basics"), "", "b", choices=BE_DIFF),
+    S("be:max-players", _("Max players"), "int", 10, _("Basics"), "", "b", 1, 1000),
+    S("be:allow-list", _("Allow list (whitelist)"), "bool", False, _("Players"),
+      _("Only listed players can join"), "b"),
+    S("be:online-mode", _("Xbox sign-in required"), "bool", True, _("Players"),
+      _("Players must sign in with a Microsoft account (recommended)"), "b"),
+    S("be:allow-cheats", _("Allow cheats (commands)"), "bool", False, _("Players"),
+      _("BDS-based servers: lets operators use commands in the game")),
+    S("be:permission", _("Permission of new players"), "choice", "member", _("Players"),
+      _("BDS-based servers"), choices=BE_PERMS),
+    S("be:pvp", _("PvP"), "bool", True, _("Players"), _("PocketMine and Nukkit servers")),
+    S("be:port", _("Server port (IPv4, UDP)"), "int", 19132, _("Network"), _("Default 19132"), "b", 1024, 65535),
+    S("be:portv6", _("Server port (IPv6, UDP)"), "int", 19133, _("Network"), _("Default 19133"), "a", 1024, 65535),
+    S("be:level-name", _("World name"), "str", "Bedrock level", _("World"), "", "b"),
+    S("be:level-seed", _("World seed"), "str", "", _("World"), _("Empty = random")),
+    S("be:view-distance", _("View distance (chunks)"), "int", 32, _("Performance"), "", "a", 5, 96),
+    S("be:tick-distance", _("Simulation distance (chunks)"), "int", 4, _("Performance"), _("BDS-based servers"), "a", 4, 12),
+    S("be:texturepack-required", _("Force resource packs"), "bool", False, _("World"),
+      _("BDS-based servers: players must download the server's packs")),
+]
+# Manage & launch settings that also apply to Bedrock servers (the rest are Java only)
+BEDROCK_MANAGE = ("launch:auto_restart", "launch:restart_delay", "launch:title", "manage:ops", "manage:whitelist",
+                  "manage:backup", "manage:backup_keep", "manage:firewall", "manage:shortcut", "manage:upnp",
+                  "manage:firewall_auto", "manage:first_run", "jvm:xms_equal", "jvm:gc", "jvm:extra")
+
+ALL: list[S] = PROPS + RULES + LAUNCH + MANAGE + BEDROCK
 BY_KEY = {s.key: s for s in ALL}
 
 

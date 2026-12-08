@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from . import bedrock as B
 from .java import NO_WINDOW, WINDOWS
 from .servers import Server, latest_log, rcon_settings
 
@@ -110,13 +111,24 @@ def heap_used(pid: int, exe: str) -> tuple[Optional[int], str]:
 PAUSE_RE = re.compile(r"Press any key|계속하려면 아무 키|続行するには|按任意键|Presione una tecla")
 
 
+def joined(line: str, bedrock: bool = False) -> Optional[str]:
+    """The player who joined, from a console line (None if it is not a join line)."""
+    m = (B.JOIN_RE if bedrock else JOIN_RE).search(line)
+    return next((g.strip() for g in m.groups() if g), None) if m else None
+
+
+def left(line: str, bedrock: bool = False) -> Optional[str]:
+    m = (B.LEAVE_RE if bedrock else LEAVE_RE).search(line)
+    return next((g.strip() for g in m.groups() if g), None) if m else None
+
+
 def classify(line: str) -> str:
     """error | warn | chat | join | leave | info (for colouring and filters)."""
     if CHAT_RE.search(line):
         return "chat"
-    if JOIN_RE.search(line):
+    if JOIN_RE.search(line) or B.JOIN_RE.search(line):
         return "join"
-    if LEAVE_RE.search(line):
+    if LEAVE_RE.search(line) or B.LEAVE_RE.search(line):
         return "leave"
     head = line[:80]
     if re.search(r"/(ERROR|FATAL)\]|\[(ERROR|FATAL)\]|^\s*(Caused by|Exception|at )|Exception:", head) or \
@@ -181,6 +193,8 @@ class Runner:
         self._heap_off = False             # no jcmd, or the JVM never answered: stop trying until next start
         self._heap_fail = 0
         self.heap_error = ""               # why the real heap use is not known (shown in a tooltip)
+        self.bedrock = B.is_bedrock(server.kind)
+        self._names_next = False           # BDS `list`: the names come on the line after the count
 
     # ---- state ----
     def _set(self, st: str) -> None:
@@ -238,23 +252,45 @@ class Runner:
 
     def _handle(self, line: str) -> None:
         clean = COLOR_RE.sub("", line)
-        if self.state == "starting" and READY_RE.search(clean):
+        head = None
+        if self.bedrock:
+            if self.state == "starting" and B.READY_RE.search(clean):
+                self._set("running")
+            elif self.state == "running" and B.STOPPING_RE.search(clean):
+                self._set("stopping")
+            if self._names_next:
+                self._names_next = False
+                body = re.sub(r"^\s*(?:\[[^\]]*\]\s*)*(?:[^:]{0,40}\]:\s*)?(?:Command output \|\s*)?", "",
+                              clean).strip()
+                self.players = [n.strip() for n in body.split(",") if n.strip()]
+            head = B.LIST_HEAD_RE.search(clean)
+            if head:
+                self.max_players = int(head.group(2))
+                self.players = [] if head.group(1) == "0" else self.players
+                self._names_next = head.group(1) != "0"
+        elif self.state == "starting" and READY_RE.search(clean):
             self._set("running")
         elif self.state in ("running", "attached") and STOPPING_RE.search(clean):
             if self.state == "running":
                 self._set("stopping")
-        m = JOIN_RE.search(clean)
-        if m and m.group(1) not in self.players:
-            self.players.append(m.group(1))
-        m = LEAVE_RE.search(clean)
-        if m and m.group(1) in self.players:
-            self.players.remove(m.group(1))
-        names = parse_players(clean)
+        name = joined(clean, self.bedrock)
+        if name and name not in self.players:
+            self.players.append(name)
+        name = left(clean, self.bedrock)
+        if name and name in self.players:
+            self.players.remove(name)
+        names = None if head else parse_players(clean)
         if names is not None:
             self.players = names
             lm = LIST_RE.search(clean)
             if lm:
                 self.max_players = int(lm.group(2))
+        if self.bedrock:
+            found = B.BDS_RULE_LIST_RE.findall(clean)
+            if len(found) >= 3:                  # BDS `gamerule`: "commandblockoutput = true, dodaylightcycle = ..."
+                self._rules.update({k.lower(): v for k, v in found})
+                if time.time() < self.quiet_rules_until:
+                    return
         m = RULE_RE.search(clean)
         if m:
             self._rules[m.group(1)] = m.group(2)
@@ -416,9 +452,8 @@ class Runner:
             time.sleep(0.5)
 
     def _port_busy(self) -> bool:
-        from .ports import in_use
-        from .servers import port
-        return in_use(port(self.server))
+        from .servers import port_in_use
+        return port_in_use(self.server)
 
     # ---- numbers ----
     def _find_java(self):
@@ -429,13 +464,12 @@ class Runner:
         try:
             if self.proc:
                 p = psutil.Process(self.proc.pid)
-                return self._biggest([c for c in [p] + p.children(recursive=True)
-                                      if (c.name() or "").lower().startswith("java")])
+                return self._biggest([c for c in [p] + p.children(recursive=True) if self._is_server(c)])
             want = os.path.normcase(os.path.abspath(str(self.server.folder)))
             found = []
             for c in psutil.process_iter(["name"]):
                 try:
-                    if (c.info["name"] or "").lower().startswith("java") and \
+                    if self._is_server(c) and \
                             os.path.normcase(os.path.abspath(c.cwd())) == want:
                         found.append(c)
                 except (psutil.Error, OSError):
@@ -444,6 +478,21 @@ class Runner:
         except (psutil.Error, OSError):
             return None
         return None
+
+    def _is_server(self, proc) -> bool:
+        """Is this process the server itself? (Java; Bedrock: bedrock_server, php, dragonfly or java)"""
+        try:
+            name = (proc.name() or "").lower()
+        except (psutil.Error, OSError):
+            return False
+        if self.bedrock:
+            names = {name}
+            try:                                  # BDS on Linux names its main thread "Main": use the file name
+                names.add(os.path.basename(proc.exe() or "").lower())
+            except (psutil.Error, OSError):
+                pass
+            return any(n.split(".")[0] in B.PROCESS_NAMES or n.startswith("java") for n in names if n)
+        return name.startswith("java")
 
     @staticmethod
     def _biggest(procs: list):
@@ -497,6 +546,8 @@ class Runner:
                 with j.oneshot():
                     st = {"cpu": min(100.0, j.cpu_percent(None) / cores), "rss": j.memory_info().rss}
                     exe = j.exe() if not self._heap_off and time.time() - self._heap_at >= HEAP_EVERY else ""
+                    if exe and not os.path.basename(exe).lower().startswith("java"):
+                        exe, self._heap_off = "", True          # not a JVM (Bedrock server): no heap to read
             except (psutil.Error, OSError):
                 self._jproc = None
                 self._stats = {}

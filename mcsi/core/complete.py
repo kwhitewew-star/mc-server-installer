@@ -141,8 +141,10 @@ def usage_text(name: str, node: dict) -> str:
 
 # ---------------------------------------------------------------- the completer
 class Completer:
-    def __init__(self, data: Optional[Data], players: Optional[Callable[[], list]] = None, extra: tuple = ()):
+    def __init__(self, data: Optional[Data], players: Optional[Callable[[], list]] = None, extra: tuple = (),
+                 legacy: tuple = ()):
         self.d = data
+        self.legacy = tuple(legacy) or tuple(LEGACY)   # word list when there is no command tree (Bedrock)
         self.players = players or (lambda: [])
         self.extra = tuple(extra)            # commands of the server software that the game does not know
         self.root = data.commands if data else {}
@@ -752,8 +754,8 @@ class Completer:
                 res.items = [Item(n, len(text) - len(last), True) for n in self.players()
                              if n.lower().startswith(last.lower()) and n != last]
             if not t:
-                res.items = [Item(c.strip(), lead, c.endswith(" ")) for c in LEGACY]
+                res.items = [Item(c.strip(), lead, c.endswith(" ")) for c in self.legacy]
             return res
-        res.items = [Item(c.strip(), lead, c.endswith(" ")) for c in LEGACY
+        res.items = [Item(c.strip(), lead, c.endswith(" ")) for c in self.legacy
                      if c.startswith(t.lower()) and c.strip() != t]
         return res

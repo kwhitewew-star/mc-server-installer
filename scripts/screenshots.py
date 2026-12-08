@@ -57,6 +57,14 @@ _srv = _tmp / "Survival SMP"
 (_srv / "server.properties").write_text("motd=Hello\nserver-port=25565\nmax-players=20\nlevel-name=world\n")
 (_srv / "mcsi_install.json").write_text('{"server": "paper", "mc": "26.3", "ram_gb": 4}')
 servers.add_script(str(_srv / "start.bat"))
+_be = _tmp / "Bedrock Realm"
+(_be / "worlds" / "Bedrock level").mkdir(parents=True)
+(_be / "start.bat").write_text("@echo off\nbedrock_server.exe\n")
+(_be / "server.properties").write_text("server-name=Bedrock Realm\ngamemode=survival\nmax-players=10\n"
+                                       "server-port=19132\nallow-list=false\nlevel-name=Bedrock level\n")
+(_be / "allowlist.json").write_text('[{"ignoresPlayerLimit": false, "name": "Steve Two"}]')
+(_be / "mcsi_install.json").write_text('{"server": "bds", "edition": "bedrock", "mc": "1.26.66"}')
+BE_ID = servers.add_script(str(_be / "start.bat")).id
 
 from mcsi.ui.main_window import MainWindow  # noqa: E402
 from mcsi.ui.widgets import pick_font, qss  # noqa: E402
@@ -119,6 +127,26 @@ w.go_next(); wait(700)
 w.pages["summary"].eula.setChecked(True); wait(200)
 shot("07_summary")
 
+# Bedrock Edition: its own steps and settings page
+w.go(w.steps.index("welcome")); wait(500)
+w.pages["welcome"].ed_cards["bedrock"].click(); wait(200)
+shot("12_bedrock_welcome")
+w.go(w.steps.index("server")); wait(500)
+w.pages["server"].cards["bds"].click(); wait(100)
+shot("12_bedrock_server")
+for key in ("version", "resource", "bedrock", "manage", "summary"):
+    w.go(w.steps.index(key)); wait(900)
+    pg = w.pages[key]
+    if hasattr(pg, "show_all"):
+        pg.show_all.setChecked(True); wait(200)
+    if key == "summary":
+        pg.eula.setChecked(True); wait(200)
+    shot(f"12_bedrock_{key}")
+w.go(w.steps.index("welcome")); wait(500)
+w.pages["welcome"].ed_cards["java"].click(); wait(200)
+w.go(w.steps.index("server")); wait(500)
+w.pages["server"].cards["paper"].click(); wait(100)
+
 done = w.pages["done"]
 w.go(w.steps.index("done")); wait(500)
 fwd = upnp.ForwardResult(False, gateway="192.168.0.1", local_ip="192.168.0.23", external_ip="203.0.113.7",
@@ -139,6 +167,11 @@ w.toggle_dashboard(); wait(500)
 for i, (key, _t, _c) in enumerate(w.dashboard.TABS):
     w.dashboard.show_tab(key); wait(400)
     shot(f"11_dashboard_{i + 1}_{key}", w.dashboard)
+w.dashboard.select(BE_ID); wait(500)
+for key in ("console", "players", "world", "manage"):
+    if any(k == key for k, _t, _c in w.dashboard.TABS):
+        w.dashboard.show_tab(key); wait(400)
+        shot(f"13_bedrock_dashboard_{key}", w.dashboard)
 print(f"[{args.lang}] screenshots -> {OUT}")
 print("overflow:", overflow or "none")
 w.close()

@@ -93,7 +93,9 @@ class ConsoleTab(Tab):
         c = self.ctl
         kind = (c.server.kind if c else "").lower()
         extra = EXTRA_COMMANDS["bukkit"] if kind in BUKKIT else EXTRA_COMMANDS["forge"] if "forge" in kind else ()
-        self.completer = Completer(d, lambda: list(self.ctl.runner.players) if self.ctl else [], extra)
+        from ...core import bedrock as B
+        legacy = tuple(B.COMMANDS) if B.is_bedrock(kind) else ()
+        self.completer = Completer(d, lambda: list(self.ctl.runner.players) if self.ctl else [], extra, legacy)
         self.suggest.note = _("commands of {0}").format(d.version) if d is not None and not d.exact else ""
         self.suggest.hide()
 
