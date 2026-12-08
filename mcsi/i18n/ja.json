@@ -1427,5 +1427,6 @@
  "Which Minecraft do you play?": "どのマインクラフトを遊びますか?",
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "Minecraft ランチャーの PC 版。プラグイン、MOD、MOD パック。",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "スマホ、ゲーム機、Windows、タブレット。BDS、PocketMine-MP、Nukkit など。",
- "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "バニラ: BDS。MOD: LeviLamina。プラグイン: Endstone、PocketMine-MP、PowerNukkitX、Nukkit-MOT。"
+ "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "バニラ: BDS。MOD: LeviLamina。プラグイン: Endstone、PocketMine-MP、PowerNukkitX、Nukkit-MOT。",
+ "Bedrock commands ({0})": "統合版コマンド ({0})"
 }

@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.1
+
+Bedrock servers get what Java servers already had.
+
+- **3D animations for all seven Bedrock types** when one is picked: BDS (a bedrock block slams down with a
+  shockwave), LeviLamina (mod cubes spiral in and plug into the server), Endstone (an end stone block rises
+  inside spinning crystal frames), PocketMine-MP (a pickaxe strikes a stone block and cracks it),
+  PowerNukkitX (a power core charges and sends out energy rings), Nukkit-MOT (phones of many versions fan
+  out from one server) and Dragonfly (a dragonfly darts in and hovers).
+- **The app's five languages on the servers too.** PocketMine-MP and PowerNukkitX are set to English,
+  Korean, Japanese, Chinese or Spanish to match the app; Nukkit-MOT to Japanese or Chinese where it has them
+  (English otherwise). LeviLamina already follows the Windows language. The dashboard now understands
+  these servers in every one of those languages: "ready", players joining and leaving, the player list and
+  "stopping" are read from their translated messages.
+- **Full command completion on Bedrock**, from the command list Mojang publishes (bedrock-samples, built
+  into the app by `scripts/build_bedrock_data.py`): all 84 commands and their overloads, items, blocks,
+  entities, effects, enchantments, game rules and every other list, players (names with spaces are
+  quoted), selectors with their options (`@e[type=zombie]`), `~ ~ ~` coordinates, `execute ... run`
+  chains, the syntax still expected and the word that does not fit. PocketMine, Nukkit, Endstone and
+  LeviLamina add their own console commands (plugins, status, ban, ...); Dragonfly offers the few it knows.
+  The Players tab gives Bedrock items and effects.
+
 ## 2.0.0
 
 A major version: the installer and the dashboard now handle two editions of Minecraft, each with its own

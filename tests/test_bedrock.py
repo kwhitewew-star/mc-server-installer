@@ -195,3 +195,51 @@ def test_saved_server_follows_the_edition(tmp_path, monkeypatch):
     assert s.edition == "bedrock" and s.server == "bds" and s.mc == ""
     (tmp_path / "config.json").write_text(json.dumps({"edition": "java", "server": "pocketmine"}))
     assert state.State.load().server == "paper"
+
+
+def test_translated_console_lines():
+    from mcsi.core.runner import joined, left
+    assert B.READY_RE.search('[Server thread/INFO]: 완료(0.945초)! 도움말을 보려면 "help"')
+    assert B.READY_RE.search('[INFO] 起動完了(3.2秒)！ "help"または"?"でヘルプを表示')
+    assert B.READY_RE.search('加载完成 (1.2 秒)！如需帮助') and B.READY_RE.search('¡Listo (2.1s)! Escribe "help"')
+    assert joined("[Server thread/INFO]: Steve이(가) 게임에 참여했습니다", True) == "Steve"
+    assert joined("[INFO] Steve Two がゲームに参加しました", True) == "Steve Two"
+    assert left("[INFO]: Bob 离开了游戏", True) == "Bob" and left("[INFO]: Pepe dejó el juego", True) == "Pepe"
+    assert B.list_head("Command output | 0/10명 접속 중:") == (0, 10)
+    assert B.list_head("[INFO] 目前有 1/20 个玩家在线：") == (1, 20)
+    assert B.list_head("1 / 10 人のプレイヤーがオンラインです:") == (1, 10)
+    assert B.STOPPING_RE.search("Command output | 서버 중지 중")
+
+
+def test_server_language_follows_the_app():
+    assert B.server_language("pocketmine", "ko") == "kor" and B.server_language("powernukkitx", "es") == "spa"
+    assert B.server_language("nukkitmot", "ko") == "eng"            # no Korean in Nukkit-MOT: English
+    assert B.server_language("bds", "ja") == "eng"
+    assert B.properties_for("pmmp", values(), "pocketmine")["language"] in ("eng", "kor", "jpn", "chs", "spa")
+
+
+def test_bedrock_command_completion():
+    from mcsi.core.bedrock_complete import BedrockCompleter, items
+    c = BedrockCompleter("bds", "bds", lambda: ["Steve Two", "Alex"])
+    texts = lambda t: [i.text for i in c.complete(t).items]               # noqa: E731
+    assert "give" in texts("gi")
+    assert '"Steve Two"' in texts("give ") and "@a" in texts("give ")
+    assert "diamond_sword" in texts("give @a diamond_s")
+    assert texts("gamerule keepinventory ") == ["false", "true"]
+    assert "zombie" in texts("summon zom") and "zombie" in texts("give @e[type=zom")
+    assert "run" in texts("execute as @a r") and "give" in texts("execute as @a at @s run gi")
+    assert "day" in texts("time set ")
+    r = c.complete("give @a notanitem 2")
+    assert r.error == "notanitem"
+    assert c.complete("say hello").complete and not c.complete("give @a").complete
+    assert "plugins" in [i.text for i in BedrockCompleter("pmmp", "pocketmine").complete("pl").items]
+    assert [i.text for i in BedrockCompleter("dragonfly", "dragonfly").complete("").items] == ["?", "help", "list",
+                                                                                              "say", "stop"]
+    assert "diamond_sword" in items()
+
+
+def test_bedrock_animations_exist():
+    from mcsi.gfx.anims import ANIM_ID, MAP_ANIM, SHADE
+    for k in B.KEYS:
+        assert k in ANIM_ID and f"uAnim == {ANIM_ID[k]})" in MAP_ANIM
+    assert "bedrockMat" in SHADE

@@ -1427,5 +1427,6 @@
  "Which Minecraft do you play?": "¿Qué Minecraft juegas?",
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "La versión de PC del Minecraft Launcher. Plugins, mods y modpacks.",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "Móviles, consolas, Windows y tabletas. BDS, PocketMine-MP, Nukkit y más.",
- "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX o Nukkit-MOT."
+ "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX o Nukkit-MOT.",
+ "Bedrock commands ({0})": "Comandos de Bedrock ({0})"
 }

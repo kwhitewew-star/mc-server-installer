@@ -44,12 +44,53 @@ LINUX = platform.system() == "Linux"
 # Server process names (the dashboard measures CPU and memory of the biggest one below the start script).
 PROCESS_NAMES = ("bedrock_server", "bedrock_server_mod", "php", "dragonfly", "java", "javaw")
 # Lines that mean "ready", "a player joined/left" and the player list, on every Bedrock server type.
-READY_RE = re.compile(r"Server started\.|Done \(\d|For help, type")
-JOIN_RE = re.compile(r"Player connected: ([^,]{1,32}),|\]?:?\s([A-Za-z0-9_ ]{2,32}?) joined the game")
-LEAVE_RE = re.compile(r"Player disconnected: ([^,]{1,32}),|\]?:?\s([A-Za-z0-9_ ]{2,32}?) left the game")
-LIST_HEAD_RE = re.compile(r"There are (\d+)\s*/\s*(\d+) players online:?\s*$")       # BDS: names on the next line
-STOPPING_RE = re.compile(r"Stopping server|Server stop requested|Quit correctly|Stopping the server|"
-                         r"Server closing|Disabling all plugins")
+# The servers print some of these in the language they are set to (PocketMine and PowerNukkitX translate
+# everything, Nukkit-MOT part of it): the templates below are theirs, for the app's five languages.
+_READY_T = ['Done ({%0}s)!', '완료({%0}초)!', '완료 ({%0}초)!', '完了 ({%0} 秒)!', '起動完了({%0}秒)！', '加载完成 ({%0} 秒)！',
+            '启动完成 ({%0}s)！', '¡Listo ({%0}s)!', 'Listo ({%0}s)!']
+_JOIN_T = ['{%0} joined the game', '{%0}이(가) 게임에 참여했습니다', '{%0} 님이 게임에 참여했습니다', '{%0} がゲームに参加しました',
+           '{%0} 加入了游戏', '{%0} se ha conectado']
+_LEFT_T = ['{%0} left the game', '{%0}이(가) 게임을 떠났습니다', '{%0} 님이 게임을 떠났습니다', '{%0} がゲームを退出しました',
+           '{%0} が退出しました', '{%0} がゲームから退出しました', '{%0} 退出了游戏', '{%0} 离开了游戏', '{%0} dejó el juego']
+_LIST_T = ['There are {%0}/{%1} players online:', '{%0}/{%1}명 접속 중:', '{%0}/{%1}명 온라인:',
+           '{%0} / {%1} 人のプレイヤーがオンラインです:', '{%0}/{%1} のプレイヤーがオンラインです:', '当前有 {%0}/{%1} 个玩家在线:',
+           '目前有 {%0}/{%1} 个玩家在线：', 'Hay {%0}/{%1} jugadores en línea:', 'Hay {%0}/{%1} jugadores conectados:']
+_STOP_T = ['Stopping the server', '서버 중지 중', 'サーバーを停止しています', 'サーバーを停止します', '正在关闭服务器',
+           'Deteniendo el servidor']
+
+
+def _flex(text: str) -> str:
+    """A literal message as a pattern, with any spacing allowed and either colon (Chinese uses ：)."""
+    out = re.escape(text).replace(r"\ ", r"\s*").replace(" ", r"\s*")
+    return re.sub("[:：]", "[:：]", out)
+
+
+def _name_re(templates: list[str]) -> str:
+    alts = []
+    for t in templates:
+        before, after = t.split("{%0}")
+        alts.append(_flex(before) + r"([^\[\]:]{1,32}?)" + _flex(after))
+    return "|".join(rf"(?:^|[\]:>|]\s*){a}" for a in alts)
+
+
+READY_RE = re.compile(r"Server started|For help, type|" + "|".join(_flex(t.split("{%0}")[0]) + r"[\d.,]+" for t in _READY_T))
+JOIN_RE = re.compile(r"Player connected: ([^,]{1,32}),|" + _name_re(_JOIN_T))
+LEAVE_RE = re.compile(r"Player disconnected: ([^,]{1,32}),|" + _name_re(_LEFT_T))
+LIST_HEAD_RE = re.compile("|".join(_flex(t).replace(r"\{%0\}", r"(\d+)").replace(r"\{%1\}", r"(\d+)") + r"\s*$"
+                                   for t in _LIST_T))                    # the names come on the next line
+STOPPING_RE = re.compile(r"Stopping server|Server stop requested|Quit correctly|Server closing|Disabling all plugins|"
+                         + "|".join(_flex(t) for t in _STOP_T))
+
+
+def list_head(line: str):
+    """(online, max) from the first line of a player list, or None."""
+    m = LIST_HEAD_RE.search(line)
+    if not m:
+        return None
+    nums = [g for g in m.groups() if g is not None]
+    return int(nums[0]), int(nums[1])
+
+
 # PocketMine `status` / Nukkit `status`: "Current TPS: 19.98 (0.13%)" / "TPS: 20.0"
 STATUS_TPS_RE = re.compile(r"(?:Current )?TPS:\s*([\d.]+)")
 # Console commands of Bedrock servers (shown when typing; Bedrock has no command tree to complete from).
@@ -441,7 +482,8 @@ class PowerNukkitX(BedrockProvider):
             a = gh_asset(rel, r"^(?!.*(sources|javadoc|cli)).*\.jar$")
             ctx.download(a["browser_download_url"], dest)
         args = ["--add-opens", "java.base/java.lang=ALL-UNNAMED", "--add-opens", "java.base/java.io=ALL-UNNAMED",
-                "-jar", "powernukkitx.jar", "--language=eng", "--skip-setup", "--accept-license", "--disable-ansi"]
+                "-jar", "powernukkitx.jar", f"--language={server_language(self.key)}", "--skip-setup",
+                "--accept-license", "--disable-ansi"]
         return BLaunch(win=list(args), unix=list(args), java=True)
 
 
@@ -544,8 +586,25 @@ def family_of(kind: str) -> str:
     return next((p.family for p in BEDROCK if p.key == (kind or "").lower()), "")
 
 
+# ---------------------------------------------------------------- the server's own language
+# The app's languages -> the codes of each server's own translations (servers without one fall back to English).
+SERVER_LANGS = {
+    "pocketmine": {"en": "eng", "ko": "kor", "ja": "jpn", "zh_CN": "chs", "es": "spa"},
+    "powernukkitx": {"en": "eng", "ko": "kor", "ja": "jpn", "zh_CN": "chs", "es": "spa"},
+    "nukkitmot": {"en": "eng", "ja": "jpn", "zh_CN": "chs"},
+}
+
+
+def server_language(kind: str, app_lang: str = "") -> str:
+    """The language code the server's console and messages use, following the app's language."""
+    if not app_lang:
+        from ..i18n import get_language
+        app_lang = get_language()
+    return SERVER_LANGS.get(kind, {}).get(app_lang, "eng")
+
+
 # ---------------------------------------------------------------- settings files
-def properties_for(family: str, v: dict) -> dict:
+def properties_for(family: str, v: dict, kind: str = "") -> dict:
     """server.properties keys for the app's Bedrock settings (`be:` keys), per server family."""
     def b(key):
         return bool(v.get(key))
@@ -572,7 +631,8 @@ def properties_for(family: str, v: dict) -> dict:
                "difficulty": diffs.index(diff) if diff in diffs else 1,
                "white-list": onoff(b("be:allow-list")), "xbox-auth": onoff(b("be:online-mode")),
                "level-name": str(v.get("be:level-name", "world")) or "world", "level-seed": str(v.get("be:level-seed", "")),
-               "view-distance": max(4, min(int(v.get("be:view-distance", 32)) // 2, 32)), "language": "eng",
+               "view-distance": max(4, min(int(v.get("be:view-distance", 32)) // 2, 32)),
+               "language": server_language(kind or ("pocketmine" if family == "pmmp" else "nukkitmot")),
                "pvp": onoff(v.get("be:pvp", True))}
         if family == "pmmp":
             out["server-portv6"] = int(v.get("be:portv6", 19133))
@@ -590,7 +650,7 @@ def write_settings(folder: Path, kind: str, v: dict) -> list[str]:
     if fam in ("bds", "pmmp", "nukkit"):
         from .props import update
         path = folder / "server.properties"
-        update(path, {k: str(x) for k, x in properties_for(fam, v).items()})
+        update(path, {k: str(x) for k, x in properties_for(fam, v, kind).items()})
         return [path.name]
     if fam == "dragonfly":
         port = int(v.get("be:port", DEFAULT_PORT))
@@ -608,7 +668,7 @@ def pnx_values(v: dict) -> dict:
     p = properties_for("nukkit", v)
     modes = ["survival", "creative", "adventure", "spectator"]
     mode = str(v.get("be:gamemode", "survival"))
-    return {"settings": {"port": p["server-port"], "maxPlayers": p["max-players"], "motd": p["motd"],
+    return {"settings": {"language": server_language("powernukkitx"), "port": p["server-port"], "maxPlayers": p["max-players"], "motd": p["motd"],
                          "allowList": bool(v.get("be:allow-list")), "xboxAuth": bool(v.get("be:online-mode", True)),
                          "defaultLevelName": p["level-name"]},
             "gameplay-settings": {"gamemode": modes.index(mode) if mode in modes else 0,

@@ -263,11 +263,11 @@ class Runner:
                 body = re.sub(r"^\s*(?:\[[^\]]*\]\s*)*(?:[^:]{0,40}\]:\s*)?(?:Command output \|\s*)?", "",
                               clean).strip()
                 self.players = [n.strip() for n in body.split(",") if n.strip()]
-            head = B.LIST_HEAD_RE.search(clean)
+            head = B.list_head(clean)
             if head:
-                self.max_players = int(head.group(2))
-                self.players = [] if head.group(1) == "0" else self.players
-                self._names_next = head.group(1) != "0"
+                self.max_players = head[1]
+                self.players = [] if head[0] == 0 else self.players
+                self._names_next = head[0] != 0
         elif self.state == "starting" and READY_RE.search(clean):
             self._set("running")
         elif self.state in ("running", "attached") and STOPPING_RE.search(clean):

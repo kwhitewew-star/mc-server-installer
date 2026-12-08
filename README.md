@@ -137,6 +137,7 @@ mcsi/
     runner.py      dashboard: runs a start script, reads its console, follows a server started elsewhere
     bedrock.py     Bedrock Edition server types: downloads, runtimes, settings files, player lists
     bedrock_install.py   the install pipeline for Bedrock servers
+    bedrock_complete.py  Bedrock console completion (from Mojang's command list in assets/)
     perf.py        dashboard: TPS commands per server type, reading their answers, lag watch
     snbt.py        dashboard: reads /data get answers (player details)
     modupdate.py   dashboard: mod / plugin updates and version readiness, by SHA-1 on Modrinth
@@ -147,7 +148,7 @@ mcsi/
   ui/          PyQt6 windows, pages and widgets
   gfx/         OpenGL background, GLSL shaders and server animations
   i18n/        translation catalogs (<code>.json)
-  assets/      app icon, bundled event loader jars, the Dragonfly server's main.go
+  assets/      app icon, bundled event loader jars, the Dragonfly server's main.go, Bedrock command list
 events/src/    the event loader (one small Java program, built per event)
 scripts/       selftest.py, screenshots.py, i18n_sync.py, build_exe.py, build_events.py
 tests/         offline tests with fake APIs and a fake Java

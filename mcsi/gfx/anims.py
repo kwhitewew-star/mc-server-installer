@@ -4,6 +4,9 @@
 ANIM_ID = {"vanilla": 1, "paper": 2, "purpur": 3, "folia": 4, "spigot": 5, "bukkit": 6, "fabric": 7,
            "quilt": 8, "babric": 9, "forge": 10, "neoforge": 11, "mohist": 12, "youer": 13, "arclight": 14,
            "banner": 15, "legacyfabric": 7,
+           # Bedrock Edition servers
+           "bds": 16, "levilamina": 17, "endstone": 18, "pocketmine": 19, "powernukkitx": 20, "nukkitmot": 21,
+           "dragonfly": 22,
            # limited-time event loaders (core/events.py)
            "ev_halloween": 30, "ev_christmas": 31, "ev_newyear": 32, "ev_valentine": 33, "ev_aprilfools": 34}
 ANIM_DUR = {"paper": 2.1, "ev_halloween": 4.6, "ev_christmas": 5.0, "ev_newyear": 5.0, "ev_valentine": 4.4,
@@ -19,6 +22,12 @@ ANIM_BURST = {
     "quilt": (0.52, (0.0, 0.0, 0.0)),
     "babric": (0.56, (0.0, 0.0, 0.0)),
     "purpur": (0.75, (0.0, 0.3, 0.0)),
+    "bds": (0.2, (0.0, -1.05, 0.0)),
+    "levilamina": (0.62, (0.0, 0.0, 0.0)),
+    "endstone": (0.38, (0.0, 0.0, 0.0)),
+    "pocketmine": (0.5, (0.35, -0.15, 0.0)),
+    "powernukkitx": (0.6, (0.0, 0.0, 0.0)),
+    "nukkitmot": (0.55, (0.0, 0.85, 0.0)),
     # several bursts: a list of (time, offset)
     "ev_halloween": (0.62, (0.0, 0.0, 0.0)),
     "ev_christmas": (0.8, (0.0, 1.05, 0.0)),
@@ -549,6 +558,147 @@ vec2 mapAnimLocal(vec3 q) {
         } else {
             r.x = min(r.x, (length(g) - 1.0) * pop);      // keep the ray march step bounded when nothing else is near
         }
+    } else if (uAnim == 16) {                           // BDS: a bedrock block slams down, a shockwave rolls out
+        float s = 1.0 - seg(t, 0.9, 1.0);
+        if (s < 0.01) return r;
+        float y = bounceH(t * 2.7, 3.6) - 0.55;
+        vec3 l = q - vec3(0.0, y, 0.0);
+        l.xz *= rot(0.6 + (1.0 - seg(t, 0.0, 0.25)) * 2.2);
+        l.yz *= rot(0.22);
+        l /= s;
+        r = vec2((sdBox(l, vec3(0.5)) - 0.02) * s, 60.0); gL = l;
+        float w = seg(t, 0.2, 0.62);
+        if (w > 0.0 && w < 1.0) {
+            vec3 rl = q - vec3(0.0, -1.05, 0.0);
+            float ring = length(vec2(length(rl.xz) - w * 2.3, rl.y)) - 0.06 * (1.0 - w);
+            if (ring < r.x) { r = vec2(ring, 61.0); gK = w; }
+        }
+    } else if (uAnim == 17) {                           // LeviLamina: mod cubes spiral in and plug into the server
+        float sh = easeOutBack(seg(t, 0.0, 0.2)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = q / sh;
+        vec3 b = l;
+        b.xz *= rot(t * 2.0 + 0.5);
+        b.yz *= rot(0.25);
+        r = vec2((sdBox(b, vec3(0.42)) - 0.02) * sh, 62.0); gL = b; gK = seg(t, 0.6, 0.78);
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float k = easeOut(seg(t, 0.08 + fi * 0.1, 0.5 + fi * 0.06));
+            float a = fi * 2.094 + (1.0 - k) * 6.0;
+            float rr = mix(2.0, 0.66, k);
+            vec3 m = l - vec3(cos(a) * rr, (1.0 - k) * (fi - 1.0) * 0.9, sin(a) * rr);
+            m.xz *= rot(a * 1.3);
+            m.xy *= rot((1.0 - k) * 3.0);
+            float dm = (sdBox(m, vec3(0.15)) - 0.02) * sh;
+            if (dm < r.x) { r = vec2(dm, 63.0); gL = m; gK = k; }
+        }
+    } else if (uAnim == 18) {                           // Endstone: an end stone block rises inside spinning crystal frames
+        float sh = easeOutBack(seg(t, 0.0, 0.3)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float y = mix(-2.4, 0.0, easeOut(seg(t, 0.0, 0.38))) + 0.1 * sin(uTime * 2.5);
+        vec3 l = (q - vec3(0.0, y, 0.0)) / sh;
+        vec3 b = l;
+        b.xz *= rot(t * 2.5 + 0.4);
+        b.yz *= rot(0.2);
+        r = vec2((sdBox(b, vec3(0.36)) - 0.015) * sh, 64.0); gL = b;
+        for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            vec3 f = l;
+            f.xz *= rot(uTime * (1.6 - fi * 2.7) + t * 6.0);
+            f.xy *= rot(0.785 + fi * 0.6);
+            f.yz *= rot(0.615);
+            float s2 = 0.64 + fi * 0.17;
+            vec3 pp = abs(f) - s2;
+            vec3 qq = abs(pp + 0.03) - 0.03;
+            float fr = min(min(length(max(vec3(pp.x, qq.y, qq.z), 0.0)) + min(max(pp.x, max(qq.y, qq.z)), 0.0),
+                               length(max(vec3(qq.x, pp.y, qq.z), 0.0)) + min(max(qq.x, max(pp.y, qq.z)), 0.0)),
+                               length(max(vec3(qq.x, qq.y, pp.z), 0.0)) + min(max(qq.x, max(qq.y, pp.z)), 0.0));
+            if (fr * sh < r.x) { r = vec2(fr * sh, 65.0); gL = f; }
+        }
+    } else if (uAnim == 19) {                           // PocketMine-MP: a pickaxe swings and strikes a stone block
+        float sh = easeOutBack(seg(t, 0.0, 0.18)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float hit = seg(t, 0.47, 0.5) * (1.0 - seg(t, 0.5, 0.66));
+        float sq = 1.0 - 0.14 * hit;
+        vec3 bl = (q - vec3(0.35, -0.6, 0.0)) / sh;
+        bl.xz *= rot(0.55);
+        bl.yz *= rot(0.15);
+        bl.y /= sq;
+        r = vec2((sdBox(bl, vec3(0.45)) - 0.02) * sh * sq, 66.0); gL = bl; gK = seg(t, 0.5, 0.85);
+        float up = easeOut(seg(t, 0.1, 0.4));
+        float down = seg(t, 0.4, 0.5);
+        float ang = mix(-0.15, 1.45, up) - 1.6 * down * down + 0.35 * seg(t, 0.52, 0.85);
+        vec3 p2 = (q - vec3(-1.15, 0.38, 0.0)) / sh;
+        p2.xy *= rot(-ang);
+        float handle = sdCapsule(p2, vec3(-0.2, 0.0, 0.0), vec3(1.3, 0.0, 0.0), 0.055);
+        if (handle * sh < r.x) { r = vec2(handle * sh, 44.0); gL = p2; }
+        vec3 hp = p2 - vec3(1.3, 0.0, 0.0);
+        float head = min(sdCapsule(hp, vec3(-0.16, -0.48, 0.0), vec3(0.05, 0.0, 0.0), 0.075),
+                         sdCapsule(hp, vec3(0.05, 0.0, 0.0), vec3(-0.16, 0.48, 0.0), 0.075));
+        if (head * sh < r.x) { r = vec2(head * sh, 5.0); gL = hp; }
+    } else if (uAnim == 20) {                           // PowerNukkitX: a power core charges up, energy rings pulse out
+        float sh = easeOutBack(seg(t, 0.0, 0.2)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = q / sh;
+        vec3 b = l;
+        b.xz *= rot(uTime * 1.2 + t * 4.0);
+        b.xy *= rot(0.62);
+        b.yz *= rot(0.62);
+        r = vec2((sdBox(b, vec3(0.38)) - 0.03) * sh, 67.0); gL = b; gK = seg(t, 0.05, 0.6);
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            if (t < 0.15 + fi * 0.12) continue;
+            float w = fract(t * 2.2 - fi * 0.33);
+            vec3 rl = l;
+            rl.yz *= rot(1.2 + fi * 0.55);
+            rl.xy *= rot(fi * 0.9);
+            float ring = (length(vec2(length(rl.xz) - (0.62 + w * 1.5), rl.y)) - 0.04 * (1.0 - w)) * sh;
+            if (ring < r.x) { r = vec2(ring, 68.0); gK = w; }
+        }
+    } else if (uAnim == 21) {                           // Nukkit-MOT: phones of many versions fan out from one server
+        float sh = easeOutBack(seg(t, 0.0, 0.2)) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        vec3 l = (q - vec3(0.0, -0.75, 0.0)) / sh;
+        vec3 b = l;
+        b.xz *= rot(0.6 + t * 1.5);
+        b.yz *= rot(0.18);
+        r = vec2((sdBox(b, vec3(0.36)) - 0.02) * sh, 69.0); gL = b;
+        for (int i = 0; i < 5; i++) {
+            float fi = float(i);
+            float k = easeOutBack(seg(t, 0.12 + fi * 0.06, 0.5 + fi * 0.06));
+            vec3 pl = l;
+            pl.xy *= rot((fi - 2.0) * 0.5 * k);
+            pl -= vec3(0.0, 0.25 + 1.3 * k, 0.04 * fi);
+            pl.yz *= rot(-0.25);
+            float ph = (sdBox(pl, vec3(0.19, 0.35, 0.025)) - 0.03) * sh;
+            if (ph < r.x) { r = vec2(ph, 70.0); gL = pl; gK = fi; }
+        }
+    } else if (uAnim == 22) {                           // Dragonfly: a dragonfly darts in and hovers
+        float sh = smoothstep(0.0, 0.06, t) * (1.0 - seg(t, 0.9, 1.0));
+        if (sh < 0.01) return r;
+        float k = easeOut(seg(t, 0.0, 0.45));
+        vec3 c = mix(vec3(-3.4, 1.7, 1.0), vec3(0.0, 0.1, 0.0), k)
+               + vec3(sin(uTime * 2.1) * 0.15, sin(uTime * 3.3) * 0.12, 0.0) * k;
+        sh *= 1.4;                                      // drawn 1.4 times bigger
+        vec3 l = (q - c) / sh;
+        if (length(l) > 1.6) return vec2((length(l) - 1.4) * sh, 0.0);
+        l.xz *= rot(mix(0.5, -0.35 + 0.3 * sin(t * 9.0), k));
+        l.xy *= rot(-0.12);
+        float body = sdCapsule(l, vec3(-1.05, 0.0, 0.0), vec3(0.25, 0.0, 0.0), 0.055);
+        float thorax = sdEllipsoid(l - vec3(0.33, 0.0, 0.0), vec3(0.17, 0.11, 0.11));
+        float head = length(l - vec3(0.52, 0.02, 0.0)) - 0.1;
+        r = vec2(min(min(body, thorax), head) * sh, 71.0); gL = l;
+        float flap = sin(uTime * 38.0) * 0.45;
+        for (int i = 0; i < 4; i++) {
+            float side = (i < 2) ? 1.0 : -1.0;
+            float fore = (i == 0 || i == 2) ? 1.0 : 0.0;
+            vec3 w = l - vec3(0.36 - 0.18 * (1.0 - fore), 0.08, 0.0);
+            w.z *= side;
+            w.yz *= rot(flap * (fore > 0.5 ? 1.0 : -0.8));
+            w.xz *= rot(fore > 0.5 ? 0.12 : -0.15);
+            float wd = sdEllipsoid(w - vec3(0.0, 0.0, 0.55), vec3(0.16, 0.014, 0.5)) * sh;
+            if (wd < r.x) { r = vec2(wd, 72.0); gL = w; }
+        }
     }
     return r;
 }
@@ -726,6 +876,66 @@ vec3 eventMat(float m, vec3 l, out float metal, out float emis) {
     return vec3(0.12, 0.62, 0.56);
 }
 
+// ---- Bedrock server animations (materials 60..72, original 16x16 designs) ----
+vec3 bedrockTex(vec3 l, float h) {
+    int face;
+    ivec2 p = cubePix(l, h, face);
+    float n = pixNoise(p, 7.0 + float(face)), n2 = pixNoise(p / 3, 3.0);
+    vec3 c = mix(vec3(0.07), vec3(0.46), n * n);
+    return mix(c, vec3(0.24), 0.35 * n2) * (face == 3 ? 0.7 : 1.0);
+}
+
+vec3 bedrockMat(float m, vec3 l, out float metal, out float emis) {
+    metal = 0.0; emis = 0.0; gCloth = 0.0;
+    if (m < 60.5) return bedrockTex(l, 0.52);
+    if (m < 61.5) { emis = 2.2 * (1.0 - gK); return vec3(0.55, 0.85, 1.0); }               // shockwave
+    if (m < 62.5) {                                     // LeviLamina's block: lights up when the mods are in
+        vec3 c = bedrockTex(l, 0.44);
+        float vein = smoothstep(0.43, 0.48, abs(fract(l.x * 3.0 + l.y * 2.0 + l.z * 3.0) - 0.5));
+        emis = gK * vein * 1.6;
+        return mix(c, vec3(0.7, 0.45, 1.0), gK * vein);
+    }
+    if (m < 63.5) { emis = 0.3 + 0.35 * gK; return mix(vec3(0.95, 0.4, 0.9), vec3(0.6, 0.45, 1.0), step(0.0, l.y)); }
+    if (m < 64.5) {                                     // end stone: pale with darker dots
+        int face;
+        ivec2 p = cubePix(l, 0.38, face);
+        float n = pixNoise(p, 11.0 + float(face));
+        vec3 c = vec3(0.86, 0.85, 0.62) * (0.9 + 0.15 * n);
+        if (n > 0.86) c = vec3(0.68, 0.66, 0.45);
+        return c;
+    }
+    if (m < 65.5) { metal = 0.8; emis = 0.5; return vec3(0.72, 0.5, 1.0); }               // crystal frame
+    if (m < 66.5) {                                     // stone: cracks spread after the hit
+        int face;
+        ivec2 p = cubePix(l, 0.47, face);
+        float n = pixNoise(p, 21.0 + float(face));
+        vec3 c = vec3(0.5) * (0.85 + 0.25 * n);
+        float crack = step(abs(float(p.x - p.y) + sin(float(p.y) * 0.9) * 1.5), 0.6) * step(abs(float(p.x) - 7.5), gK * 8.0);
+        crack = max(crack, step(abs(float(p.x + p.y - 15)), 0.6) * step(abs(float(p.y) - 7.5), gK * 6.0));
+        return mix(c, vec3(0.12), crack);
+    }
+    if (m < 67.5) {                                     // power core
+        float pulse = 0.5 + 0.5 * sin(uTime * 6.0);
+        emis = 0.4 + gK * (1.2 + pulse);
+        vec2 g = abs(fract(l.xy * 3.0 + 0.5) - 0.5);
+        return mix(vec3(0.35, 0.2, 0.1), vec3(1.0, 0.62, 0.15), max(gK, step(0.42, max(g.x, g.y))));
+    }
+    if (m < 68.5) { emis = 2.5 * (1.0 - gK); return vec3(1.0, 0.75, 0.25); }              // energy ring
+    if (m < 69.5) return bedrockTex(l, 0.4);
+    if (m < 70.5) {                                     // phone: dark body, coloured screen on the front
+        bool screen = l.z < -0.02 && abs(l.x) < 0.16 && abs(l.y) < 0.29;
+        if (!screen) { metal = 0.4; return vec3(0.1, 0.11, 0.13); }
+        emis = 1.1;
+        return clamp(0.35 + 0.65 * cos(6.2831 * (gK * 0.21 + vec3(0.55, 0.75, 0.95)) + l.y * 2.0), 0.0, 1.0);
+    }
+    if (m < 71.5) {                                     // dragonfly body: teal with segments
+        metal = 0.7;
+        return mix(vec3(0.08, 0.55, 0.6), vec3(0.04, 0.25, 0.3), step(0.6, fract(l.x * 7.0)));
+    }
+    emis = 0.35; metal = 0.5;                           // wings: pale, iridescent
+    return mix(vec3(0.75, 0.9, 1.0), vec3(0.9, 0.75, 1.0), 0.5 + 0.5 * sin(l.z * 9.0 + l.x * 7.0));
+}
+
 vec3 matCol(float m, vec3 l, out float metal, out float emis) {
     metal = 0.0; emis = 0.0; gCloth = 0.0;
     if (m < 1.5) {                                      // grass/dirt (pixel pattern)
@@ -766,6 +976,7 @@ vec3 matCol(float m, vec3 l, out float metal, out float emis) {
         float stitch = smoothstep(0.012, 0.0, abs(abs(l.y) - 0.045)) * step(0.5, fract((l.x + l.z) * 14.0));
         gCloth = 1.0;
         return mix(weave(l.xz + l.y, vec3(0.87, 0.81, 0.68), vec3(0.74, 0.66, 0.52), 26.0), vec3(0.45, 0.38, 0.28), stitch); }
+    if (m > 59.5) return bedrockMat(m, l, metal, emis);
     if (m > 39.5) return eventMat(m, l, metal, emis);
     float id = m - 20.0;                                // quilt patch
     vec3 pal = 0.55 + 0.45 * cos(6.2831 * (id * 0.137 + vec3(0.0, 0.33, 0.67)));
@@ -801,6 +1012,9 @@ vec3 emissiveGlow(float m) {
     if (m > 45.5 && m < 46.5) return vec3(1.0, 0.8, 0.3) * 0.25;      // star
     if (m > 48.5 && m < 49.5) return 0.18 * clamp(0.3 + 0.9 * cos(6.2831 * (gK * 0.37 + vec3(0.0, 0.33, 0.67))), 0.05, 1.0);
     if (m > 52.5 && m < 53.5) return vec3(1.0, 0.6, 0.2);             // fuse
+    if (m > 60.5 && m < 61.5) return vec3(0.4, 0.75, 1.0) * (1.0 - gK);  // shockwave
+    if (m > 62.5 && m < 63.5) return vec3(0.7, 0.35, 1.0) * 0.25;     // mod cubes
+    if (m > 66.5 && m < 68.5) return vec3(1.0, 0.6, 0.15) * 0.6;      // power core, rings
     return vec3(0.0);
 }
 """

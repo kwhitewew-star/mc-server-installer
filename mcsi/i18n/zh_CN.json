@@ -1427,5 +1427,6 @@
  "Which Minecraft do you play?": "你玩的是哪个版本的 Minecraft?",
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "通过 Minecraft 启动器游玩的 PC 版。插件、模组和整合包。",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "手机、主机、Windows 和平板。BDS、PocketMine-MP、Nukkit 等。",
- "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "原版: BDS。模组: LeviLamina。插件: Endstone、PocketMine-MP、PowerNukkitX 或 Nukkit-MOT。"
+ "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "原版: BDS。模组: LeviLamina。插件: Endstone、PocketMine-MP、PowerNukkitX 或 Nukkit-MOT。",
+ "Bedrock commands ({0})": "基岩版命令 ({0})"
 }

@@ -94,8 +94,15 @@ class ConsoleTab(Tab):
         kind = (c.server.kind if c else "").lower()
         extra = EXTRA_COMMANDS["bukkit"] if kind in BUKKIT else EXTRA_COMMANDS["forge"] if "forge" in kind else ()
         from ...core import bedrock as B
-        legacy = tuple(B.COMMANDS) if B.is_bedrock(kind) else ()
-        self.completer = Completer(d, lambda: list(self.ctl.runner.players) if self.ctl else [], extra, legacy)
+        players = (lambda: list(self.ctl.runner.players) if self.ctl else [])
+        if B.is_bedrock(kind):            # Mojang's Bedrock command list (the server software adds its own words)
+            from ...core.bedrock_complete import BedrockCompleter, load
+            self.completer = BedrockCompleter(B.family_of(kind), kind, players)
+            date = load().get("date", "")
+            self.suggest.note = _("Bedrock commands ({0})").format(date) if date else ""
+            self.suggest.hide()
+            return
+        self.completer = Completer(d, players, extra)
         self.suggest.note = _("commands of {0}").format(d.version) if d is not None and not d.exact else ""
         self.suggest.hide()
 

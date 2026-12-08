@@ -309,7 +309,13 @@ class PlayersTab(Tab):
             box.setCurrentIndex(max(0, box.findData(cur)))
             box.blockSignals(False)
 
-        effects = effect_list(d)
+        be = bool(self.ctl and B.is_bedrock(self.ctl.server.kind))
+        if be:                               # Bedrock: Mojang's own lists
+            from ...core import bedrock_complete as BC
+            names = dict(EFFECTS)
+            effects = [(e, names.get(e, pretty(e))) for e in BC.effects()] or list(EFFECTS)
+        else:
+            effects = effect_list(d)
         refill(self.effect, effects)
         refill(self.clear, [("", _("All effects"))] + effects)
         self.attrs = attribute_list(d)
@@ -323,7 +329,11 @@ class PlayersTab(Tab):
         self.attr.blockSignals(False)
         self._attr_default()
         self.attr_row.setVisible(d is None or d.has("attribute"))        # the command exists since 1.16
-        self._item_completer(d.ids("item") if d is not None and d.ids("item") else ITEMS)
+        if be:
+            from ...core import bedrock_complete as BC
+            self._item_completer(BC.items() or ITEMS)
+        else:
+            self._item_completer(d.ids("item") if d is not None and d.ids("item") else ITEMS)
 
     def _attr(self):
         return self.attrs[max(0, min(self.attr.currentIndex(), len(self.attrs) - 1))]

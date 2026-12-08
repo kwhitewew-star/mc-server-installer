@@ -1427,5 +1427,6 @@
  "Which Minecraft do you play?": "어떤 마인크래프트를 하나요?",
  "PC version from the Minecraft Launcher. Plugins, mods and modpacks.": "마인크래프트 런처로 하는 PC판. 플러그인, 모드, 모드팩.",
  "Phones, consoles, Windows and tablets. BDS, PocketMine-MP, Nukkit and more.": "폰, 콘솔, 윈도우, 태블릿. BDS, PocketMine-MP, Nukkit 등.",
- "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "바닐라: BDS. 모드: LeviLamina. 플러그인: Endstone, PocketMine-MP, PowerNukkitX, Nukkit-MOT."
+ "Vanilla: BDS. Mods: LeviLamina. Plugins: Endstone, PocketMine-MP, PowerNukkitX or Nukkit-MOT.": "바닐라: BDS. 모드: LeviLamina. 플러그인: Endstone, PocketMine-MP, PowerNukkitX, Nukkit-MOT.",
+ "Bedrock commands ({0})": "베드락 명령어 ({0})"
 }
