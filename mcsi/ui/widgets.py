@@ -8,7 +8,7 @@ import time
 from PyQt6.QtCore import (QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer,
                           QVariantAnimation, pyqtProperty)
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QLinearGradient, QPainter, QPainterPath,
-                         QPen, QRadialGradient)
+                         QPen, QPixmap, QRadialGradient)
 from PyQt6.QtWidgets import (QAbstractButton, QComboBox, QFrame, QLabel, QLayout, QPushButton, QSizePolicy,
                              QSpinBox, QWidget)
 
@@ -203,6 +203,84 @@ def mix(a: QColor, b: QColor, t: float) -> QColor:
                   int(a.blue() + (b.blue() - a.blue()) * t), int(a.alpha() + (b.alpha() - a.alpha()) * t))
 
 
+# ------------------------------------------------------------------ Page transitions
+ANIM = {"on": True}          # the "Page transition animation" setting (main window keeps it in sync)
+
+
+class Transition(QWidget):
+    """Slides and fades a snapshot of the old page out and of the new page in."""
+
+    def __init__(self, parent, old: QPixmap, new: QPixmap, direction: int, done, duration: int = 380,
+                 dist: int = 48):
+        super().__init__(parent)
+        self.old, self.new, self.dir, self.dist = old, new, direction, dist
+        self.t = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.a = QVariantAnimation(self)
+        self.a.setDuration(duration)
+        self.a.setStartValue(0.0)
+        self.a.setEndValue(1.0)
+        self.a.setEasingCurve(QEasingCurve.Type.OutQuart)
+        self.a.valueChanged.connect(self._t)
+        self.a.finished.connect(done)
+
+    def start(self):
+        self.show()
+        self.raise_()
+        self.a.start()
+
+    def _t(self, v):
+        self.t = float(v)
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        d = self.dist * self.dir
+        t = self.t
+        p.setOpacity(max(0.0, 1 - t * 1.8))                  # the old page is gone by ~55 %
+        p.drawPixmap(QPointF(-d * 0.6 * t, 0), self.old)
+        k = min(1.0, max(0.0, (t - 0.12) / 0.88))           # the new page follows a moment later
+        p.setOpacity(k)
+        p.drawPixmap(QPointF(d * (1 - k), 0), self.new)
+
+
+def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380, dist: int = 48) -> bool:
+    """Show ``new_w`` in a QStackedWidget with a slide + fade (instantly when animations are off or the stack is
+    not on screen). The stack keeps its place in the layout while the snapshots play, so nothing around it
+    moves, and the whole window repaints at the end (no leftover image of the old page over a 3D view)."""
+    old_w = stack.currentWidget()
+    if old_w is new_w or not ANIM["on"] or not stack.isVisible() or old_w is None:
+        stack.setCurrentWidget(new_w)
+        if done:
+            done()
+        return False
+    holder = stack.parentWidget()
+    pm_old = old_w.grab()
+    stack.setCurrentWidget(new_w)
+    new_w.resize(stack.size())
+    pm_new = new_w.grab()
+    pol = stack.sizePolicy()
+    pol.setRetainSizeWhenHidden(True)
+    stack.setSizePolicy(pol)
+    stack.hide()
+
+    def finish():
+        stack.show()
+        tr.hide()
+        tr.deleteLater()
+        win = stack.window()
+        win.update()
+        QTimer.singleShot(30, win.update)
+        if done:
+            done()
+
+    tr = Transition(holder, pm_old, pm_new, direction, finish, duration, dist)
+    tr.setGeometry(stack.geometry())
+    tr.start()
+    return True
+
+
 # ------------------------------------------------------------------ Buttons
 class Button(QPushButton):
     """A 3D key: the face sits on a darker base and sinks into it while pressed."""
@@ -295,6 +373,55 @@ class Button(QPushButton):
         p.setPen(text)
         p.setFont(self.font())
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.text())
+
+
+MENU_QSS = ("QMenu { background:#151b30; border:1px solid rgba(255,255,255,0.15); padding:6px; }"
+            "QMenu::item { padding:7px 18px; border-radius:6px; }"
+            "QMenu::item:selected { background: rgba(45,212,191,0.25); }"
+            "QMenu::item:disabled { color: rgba(255,255,255,0.35); }"
+            "QMenu::separator { height:1px; background: rgba(255,255,255,0.10); margin:5px 8px; }")
+
+
+class LinkButton(QPushButton):
+    """A quiet text action (icon + words) for secondary choices next to one main button."""
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self.h = Hover(self)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFlat(True)
+        f = self.font()
+        f.setPointSizeF(9.4)
+        self.setFont(f)
+        self.setMinimumHeight(34)
+
+    def sizeHint(self):
+        fm = self.fontMetrics()
+        return QSize(fm.horizontalAdvance(self.text()) + 24, 34)
+
+    def minimumSizeHint(self):                   # never squeezed into cut-off words
+        return self.sizeHint()
+
+    def enterEvent(self, e):
+        self.h.to(1)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.h.to(0)
+        super().leaveEvent(e)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hv = self.h.value if self.isEnabled() else 0
+        if hv > 0:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, int(20 * hv)))
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 9, 9)
+        c = mix(QColor(MUTED), QColor(ACCENT), hv) if self.isEnabled() else QColor(255, 255, 255, 70)
+        p.setPen(c)
+        p.setFont(self.font())
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
 
 
 class Toggle(QAbstractButton):

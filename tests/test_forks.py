@@ -247,3 +247,40 @@ def test_node_is_checked_against_shasums(monkeypatch, tmp_path):
     base = B.ensure_node(c)
     assert c.got == [(f"{B.NODE_DIST}/v20.19.0/node-v20.19.0-win-x64.zip", sha)]
     assert (base / "node.exe").exists() and base.name == "v20.19.0"
+
+
+def test_liteloader_start_is_detected():
+    # LiteLoaderBDS prints its welcome lines once the server runs; BDS's own "Server started." does not show
+    assert B.READY_RE.search("19:50:12 INFO [LiteLoader] Repository: https://github.com/LiteLDev/LiteLoaderBDS")
+    assert not B.READY_RE.search("19:50:10 INFO [LiteLoader] 네이티브 플러그인을 불러옵니다.")
+
+
+def test_bdsx_branches_are_versions(monkeypatch):
+    import mcsi.core.net as N
+    vers = {"master": b'"1.21.3.01"', "1.20.61-mdisprgm": b'"1.20.61.01"', "stable": b'"1.18.12.01"'}
+    monkeypatch.setattr(N, "get_bytes", lambda url, *a, **k: vers[url.split("/bdsx/bdsx/")[1].split("/bdsx/")[0]])
+    B.BDSX._store.clear()
+    p = PROVIDERS["bdsx"]
+    assert p.list_versions(False) == ["1.21.3.01", "1.20.61.01", "1.18.12.01"]
+    assert p.branch_for("1.18.12.01") == "stable" and p.branch_for("9.9") == "master"
+    B.BDSX._store.clear()
+
+
+def test_bdsx_gets_bds_from_minecraft_net():
+    link = B.BDSX_ENV["BDSX_BDS_LINK"]
+    assert link.startswith("https://www.minecraft.net/") and "%BDS_VERSION%" in link
+    assert "azureedge" not in link
+
+
+def test_port_holder_tells_this_server_from_another(monkeypatch, tmp_path):
+    from mcsi.core import ports, servers as S
+    srv = S.Server(id="x", name="x", script=str(tmp_path / "start.bat"), kind="bds")
+    monkeypatch.setattr(S, "port", lambda s: 19132)
+    monkeypatch.setattr(ports, "port_owner", lambda p, udp=False: (7, "bedrock_server.exe",
+                                                                    str(tmp_path / "bedrock_server.exe")))
+    assert S.port_holder(srv)[0] == "self"
+    monkeypatch.setattr(ports, "port_owner", lambda p, udp=False: (8, "bedrock_server_mod.exe",
+                                                                    str(tmp_path.parent / "other" / "b.exe")))
+    assert S.port_holder(srv)[:3] == ("other", 8, "bedrock_server_mod.exe")
+    monkeypatch.setattr(ports, "port_owner", lambda p, udp=False: None)
+    assert S.port_holder(srv) is None

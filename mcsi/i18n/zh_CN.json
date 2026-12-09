@@ -1471,5 +1471,20 @@
  "• Folia with a Java agent: most Paper plugins load, but plugins that are not thread-safe can still break. The agent is added to the start command.": "• 带 Java 代理的 Folia：大多数 Paper 插件可以加载，但非线程安全的插件仍可能出错。代理会自动加入启动命令。",
  "Folia + an agent so most Paper plugins load": "Folia + 代理，可加载大多数 Paper 插件",
  "• Most regular plugins do not work on Folia and its forks.": "• 大多数普通插件无法在 Folia 及其分支上运行。",
- "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper/Spigot 插件桥接"
+ "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper/Spigot 插件桥接",
+ "🌐  Port forwarding": "🌐  端口转发",
+ "📁  Open folder": "📁  打开文件夹",
+ "📋  Copy address": "📋  复制地址",
+ "No servers yet. Press ＋ to install one, or to add an existing server by choosing its start script (start.bat, run.bat, start.sh…).": "还没有服务器。按 ＋ 安装一个，或选择启动脚本（start.bat、run.bat、start.sh…）添加已有的服务器。",
+ "↺  Start over": "↺  重新开始",
+ "another program": "其他程序",
+ "Port {0} is used by {1} (PID {2}){3}. Stop that program, or give this server another port in Server management → Settings.": "端口 {0} 正被 {1}（PID {2}）{3} 占用。请关闭该程序，或在 服务器管理 → 设置 中给此服务器换一个端口。",
+ "Add an existing server (its start script)…": "添加已有的服务器（启动脚本）…",
+ "Fill in default values": "填入默认值",
+ "{0}: branch {1} (Bedrock server {2})": "{0}：分支 {1}（基岩版服务器 {2}）",
+ "▶  Start in a window": "▶  在窗口中启动",
+ "Change settings and try again": "修改设置后重试",
+ "Add a server": "添加服务器",
+ "🖥  Manage it in the dashboard": "🖥  在仪表板中管理",
+ "Install a new server…": "安装新服务器…"
 }

@@ -200,6 +200,23 @@ def port_in_use(server: Server) -> bool:
     return in_use(p)
 
 
+def port_holder(server: Server):
+    """Who holds the server's port: ("self", ...) = a program inside this server's folder (it runs outside the
+    app), ("other", pid, name, path) = another program, None = unknown."""
+    from .ports import port_owner
+    p = port(server)
+    own = port_owner(p, udp=True) if is_bedrock(server) else None
+    own = own or port_owner(p)
+    if not own:
+        return None
+    pid, name, exe = own
+    try:
+        inside = bool(exe) and Path(exe).resolve().is_relative_to(Path(server.folder).resolve())
+    except (OSError, ValueError):
+        inside = False
+    return ("self" if inside else "other", pid, name, exe)
+
+
 def rcon_settings(server: Server) -> tuple[bool, int, str]:
     if is_bedrock(server):
         return False, 0, ""                 # Bedrock servers have no RCON

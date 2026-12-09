@@ -150,6 +150,16 @@ class Controller(QObject):
             self.add_note(_("The start script is missing: {0}").format(self.server.script))
             return
         if S.port_in_use(self.server):
+            who = S.port_holder(self.server)
+            if who and who[0] == "other":
+                # another program (often a different server on the same default port): starting would fail and
+                # "connecting" to it would show the wrong server, so say which program it is
+                folder = str(Path(who[3]).parent) if who[3] else ""
+                self.add_note(_("Port {0} is used by {1} (PID {2}){3}. Stop that program, or give this server "
+                                "another port in Server management → Settings.").format(
+                    S.port(self.server), who[2] or _("another program"), who[1],
+                    (" — " + folder) if folder else ""))
+                return
             self.add_note(_("Port {0} is in use: the server already runs (or another program uses the port). "
                             "Connecting to it instead.").format(S.port(self.server)))
             self.attach()

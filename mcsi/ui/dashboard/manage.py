@@ -51,27 +51,22 @@ class SettingsTab(Tab):
         r.addWidget(self.ram_lbl)
         self.ram = spin(1, 256, 4, 80)
         r.addWidget(self.ram)
-        self.root.addLayout(r)
-        r = QHBoxLayout()
-        r.setSpacing(8)
-        self.saved = label("", "small", True)
-        self.saved.setStyleSheet(f"color:{ACCENT};")
-        r.addWidget(self.saved, 1)
-        defaults = small_btn(_("Defaults"))
-        defaults.setToolTip(_("Fill in the standard values (port, world and RCON are kept). Nothing changes until "
-                              "you save."))
-        defaults.clicked.connect(lambda: self.panel and self.panel.reset())
-        r.addWidget(defaults)
-        self.rcon_lbl = label("", "small")
-        self.rcon_lbl.hide()
-        self.rcon_btn = small_btn(_("Turn on RCON"))
-        self.rcon_btn.setToolTip(_("RCON is off: commands only work when the server is started from the dashboard."))
-        self.rcon_btn.clicked.connect(self._rcon_on)
-        r.addWidget(self.rcon_btn)
+        self.more = small_btn("⋯")                 # rarely used: defaults, RCON
+        self.more.setFixedWidth(44)
+        self.more.setToolTip(_("More"))
+        self.more.clicked.connect(self._more)
+        r.addWidget(self.more)
         save = small_btn(_("Save settings"), "primary")
         save.clicked.connect(self._save)
         r.addWidget(save)
         self.root.addLayout(r)
+        self.saved = label("", "small", True)
+        self.saved.setStyleSheet(f"color:{ACCENT};")
+        self.saved.hide()
+        self.root.addWidget(self.saved)
+        self.rcon_lbl = label("", "small")
+        self.rcon_lbl.hide()
+        self._rcon_can = False
         self.holder = QVBoxLayout()
         self.root.addLayout(self.holder, 1)
         self.loaded: dict = {}
@@ -90,7 +85,7 @@ class SettingsTab(Tab):
                                 "was started outside the app.").format(rport) if on and pw else
                               _("RCON is off: commands only work when the server is started from the dashboard."))
         be = S.is_bedrock(s)
-        self.rcon_btn.setVisible(not (on and pw) and not be)        # Bedrock servers have no RCON
+        self._rcon_can = not (on and pw) and not be                  # Bedrock servers have no RCON
         has_ram = not be or bool(S.ram_files(s))
         self.ram.setVisible(has_ram)
         self.ram_lbl.setVisible(has_ram)
@@ -137,7 +132,7 @@ class SettingsTab(Tab):
                         self.st.values[sp.key] = sp.default
                 self.load_values()
                 self._count()
-                tab.saved.setText(_("Default values filled in (port, world and RCON are kept). Press “Save "
+                tab._say(_("Default values filled in (port, world and RCON are kept). Press “Save "
                                     "settings” to apply them."))
 
         st = SimpleNamespace(values=vals, mode="detailed")
@@ -152,7 +147,7 @@ class SettingsTab(Tab):
             chip.hide()
         self.panel.enter()
         self.holder.addWidget(self.panel, 1)
-        self.saved.setText("")
+        self._say("")
 
     def _save(self):
         c = self.ctl
@@ -167,7 +162,7 @@ class SettingsTab(Tab):
             elif changes:
                 S.set_properties(c.server, changes)
         except OSError as e:
-            self.saved.setText(_("Could not save server.properties: {0}").format(e))
+            self._say(_("Could not save server.properties: {0}").format(e))
             return
         msgs = []
         name = self.name.text().strip()
@@ -179,7 +174,7 @@ class SettingsTab(Tab):
             try:
                 S.set_ram(c.server, self.ram.value())
             except OSError as e:
-                self.saved.setText(str(e))
+                self._say(str(e))
                 return
             self._ram0 = self.ram.value()
             msgs.append(_("memory"))
@@ -187,8 +182,26 @@ class SettingsTab(Tab):
         self.dash.cubes.configure(c)
         n = len(changes)
         live = c.runner.alive
-        self.saved.setText(_("Saved {0} changes{1}.").format(n, (" + " + ", ".join(msgs)) if msgs else "") +
+        self._say(_("Saved {0} changes{1}.").format(n, (" + " + ", ".join(msgs)) if msgs else "") +
                            (" " + _("Restart the server to apply them.") if live and (n or msgs) else ""))
+
+    def _say(self, text: str):
+        self.saved.setText(text)
+        self.saved.setVisible(bool(text))
+
+    def _more(self):
+        from PyQt6.QtWidgets import QMenu
+        from ..widgets import MENU_QSS
+        m = QMenu(self)
+        m.setStyleSheet(MENU_QSS)
+        d = m.addAction(_("Fill in default values"), lambda: self.panel and self.panel.reset())
+        d.setToolTip(_("Fill in the standard values (port, world and RCON are kept). Nothing changes until "
+                       "you save."))
+        m.setToolTipsVisible(True)
+        if self._rcon_can:
+            r = m.addAction(_("Turn on RCON"), self._rcon_on)
+            r.setToolTip(_("RCON is off: commands only work when the server is started from the dashboard."))
+        m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 
     def _rcon_on(self):
         c = self.ctl
@@ -197,10 +210,10 @@ class SettingsTab(Tab):
         try:
             rport, _pw = S.enable_rcon(c.server)
         except OSError as e:
-            self.saved.setText(_("Could not save server.properties: {0}").format(e))
+            self._say(_("Could not save server.properties: {0}").format(e))
             return
         self.show_server()
-        self.saved.setText(_("RCON turned on (port {0}). Restart the server to apply it.").format(rport))
+        self._say(_("RCON turned on (port {0}). Restart the server to apply it.").format(rport))
 
 
 class BackupTab(Tab):
@@ -878,9 +891,11 @@ class ManageTab(Tab):
     def _go(self, i: int):
         if i < 0:
             return
-        self.stack.setCurrentIndex(i)
+        w = self.stack.widget(i)
         if self.ctl:
-            self.current.show_server()
+            w.show_server()
+        from ..widgets import switch_page
+        switch_page(self.stack, w, 1 if i >= self.stack.currentIndex() else -1, duration=280, dist=22)
 
     def open(self, key: str):
         keys = [k for k, _t, _c in self.SUBS]

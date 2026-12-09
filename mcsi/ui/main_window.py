@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QMessageBox, QStackedWidget,
                              QVBoxLayout, QWidget)
 
@@ -20,7 +20,7 @@ from .pages_setup import Page, ResourcePage, ServerPage, VersionPage, WelcomePag
 from .pages_addons import AddonsPage
 from .pages_config import BedrockPage, DonePage, InstallPage, ManagePage, PropsPage, RulesPage, SummaryPage
 from .state import BEDROCK_STEPS, MODE_STEPS, STEP_NAMES, State, bedrock, run_async
-from .widgets import ACCENT, ACCENT2, MUTED, TEXT, Background, Button, Glass, Hover, pick_font, qss
+from .widgets import ACCENT, ACCENT2, MUTED, TEXT, Background, Button, Glass, Hover, pick_font, qss, switch_page
 
 
 class TitleButton(QWidget):
@@ -252,39 +252,6 @@ class StepRail(QWidget):
             p.setPen(col)
             p.drawText(QRectF(54, y, self.width() - 60, self.ITEM), int(Qt.AlignmentFlag.AlignVCenter),
                        STEP_NAMES[key])
-
-
-class Transition(QWidget):
-    """Transition that slides and fades snapshots of the old and new page."""
-
-    def __init__(self, parent, old: QPixmap, new: QPixmap, direction: int, done):
-        super().__init__(parent)
-        self.old, self.new, self.dir = old, new, direction
-        self.t = 0.0
-        self.setGeometry(parent.rect())
-        self.a = QVariantAnimation(self)
-        self.a.setDuration(340)
-        self.a.setStartValue(0.0)
-        self.a.setEndValue(1.0)
-        self.a.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.a.valueChanged.connect(self._t)
-        self.a.finished.connect(done)
-        self.show()
-        self.raise_()
-        self.a.start()
-
-    def _t(self, v):
-        self.t = float(v)
-        self.update()
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        d = 60 * self.dir
-        p.setOpacity(max(0.0, 1 - self.t * 1.4))
-        p.drawPixmap(QPointF(-d * self.t, 0), self.old)
-        p.setOpacity(min(1.0, self.t * 1.2))
-        p.drawPixmap(QPointF(d * (1 - self.t), 0), self.new)
 
 
 class MainWindow(QWidget):
@@ -646,6 +613,8 @@ class MainWindow(QWidget):
         from ..core.java import INCLUDE_LAUNCHER
         from .state import BASE_FOLDER
         BASE_FOLDER["path"] = self.app("base_folder")
+        from .widgets import ANIM
+        ANIM["on"] = bool(self.app("transitions"))
         INCLUDE_LAUNCHER["on"] = bool(self.app("launcher_java"))
         if getattr(self, "gl", None):
             self.gl.parallax = bool(self.app("parallax"))
@@ -853,26 +822,18 @@ class MainWindow(QWidget):
             self.rail.set_steps(self.steps, self.idx, self.reached)
             self._sync_gl()
             self.refresh_nav()
+            QTimer.singleShot(0, self.update)            # no stale image of the old page over the 3D view
             if self.steps[self.idx] == "install":
                 self._start_install()
             return
-        pm_old = old_w.grab()
-        self.stack.setCurrentWidget(new_w)
-        new_w.resize(self.stack.size())
-        pm_new = new_w.grab()
         self._busy = True
-        self.stack.hide()
-        holder = self.stack.parentWidget()
 
         def done():
-            self.stack.show()
-            tr.deleteLater()
             self._busy = False
             self.refresh_nav()
 
         self._sync_gl()
-        tr = Transition(holder, pm_old, pm_new, direction, done)
-        tr.setGeometry(self.stack.geometry())
+        switch_page(self.stack, new_w, direction, done)
         self.rail.set_steps(self.steps, self.idx, self.reached)
         self.refresh_nav()
         if self.steps[self.idx] == "install":
@@ -952,7 +913,7 @@ class MainWindow(QWidget):
     # ---- Server dashboard ----
     def toggle_dashboard(self):
         to_dash = self.views.currentWidget() is not self.dashboard
-        self.views.setCurrentWidget(self.dashboard if to_dash else self.wizard)
+        switch_page(self.views, self.dashboard if to_dash else self.wizard, 1 if to_dash else -1, duration=420, dist=36)
         self.bar.dash.setText(_("＋  Install a server") if to_dash else _("🖥  My servers"))
         if to_dash:
             self.dashboard.refresh_list()

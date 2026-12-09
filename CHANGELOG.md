@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.1.1
+
+**Fixes from the first real installs of LiteLoaderBDS and BDSX, smoother screens, fewer buttons.**
+
+- **LiteLoaderBDS** no longer waits forever after its first start. LiteLoader takes over the console, so BDS's own
+  "Server started." line never shows; the app now also recognises LiteLoader's welcome lines (printed once the
+  server runs), both during the install and on the dashboard.
+- **BDSX** installs again: its installer still downloads BDS from `minecraft.azureedge.net`, which Mojang shut
+  down, so it ended with exit code 4294967295 (-1). The app now points it at the same files on `minecraft.net`.
+  BDSX also offers **three versions** now: it has no releases, but each branch targets one BDS version
+  (master → 1.21.3.01, 1.20.61 → 1.20.61.01, stable → 1.18.12.01).
+- **Dashboard, Start does nothing**: when the port was taken by *another* program — very often a second Bedrock
+  server, since they all use 19132 — the dashboard "connected" to it instead of starting, and looked stuck. It
+  now says which program holds the port (name, PID, folder) and how to fix it, and only connects when the
+  program runs from this server's own folder.
+- **Leftover buttons when changing pages**: the page area used to be hidden during the slide, so the Back / Next
+  buttons jumped up for a moment and, over the 3D view, could leave an image behind. The page area now keeps its
+  place, and the window repaints when the slide ends.
+- **Smoother screens**: the page slide is softer (the old page fades out first, the new one follows), and the
+  same animation now plays between the installer and the dashboard, between dashboard tabs and between the
+  sections of Server management.
+- **Fewer buttons**:
+  - Install finished: one big "Manage it in the dashboard" button, with quiet links under it (start in a
+    window, copy address, port forwarding, open folder, start over) instead of seven buttons in a row.
+    A failed install leads with "Change settings and try again".
+  - Dashboard: one ＋ next to "My servers" (install a new server / add an existing one) instead of two big
+    buttons; Restart only shows while the server runs (and is also in the ⋯ menu).
+  - Server management → Settings: name, memory, ⋯ (default values, RCON) and Save on one row; the message line
+    only appears when there is something to say.
+
 ## 2.1.0
 
 **Eleven more server types (26 Java Edition, 9 Bedrock Edition).**

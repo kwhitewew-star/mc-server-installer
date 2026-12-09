@@ -1471,5 +1471,20 @@
  "• Folia with a Java agent: most Paper plugins load, but plugins that are not thread-safe can still break. The agent is added to the start command.": "• 자바 에이전트를 붙인 Folia입니다. Paper 플러그인 대부분이 로드되지만, 스레드에 안전하지 않은 플러그인은 여전히 문제가 생길 수 있습니다. 에이전트는 시작 명령에 자동으로 추가됩니다.",
  "Folia + an agent so most Paper plugins load": "Folia + 에이전트로 Paper 플러그인 대부분 사용",
  "• Most regular plugins do not work on Folia and its forks.": "• 일반 플러그인 대부분은 Folia와 그 포크에서 작동하지 않습니다.",
- "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper·Spigot 플러그인 브리지"
+ "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper·Spigot 플러그인 브리지",
+ "🌐  Port forwarding": "🌐  포트포워딩",
+ "📁  Open folder": "📁  폴더 열기",
+ "📋  Copy address": "📋  주소 복사",
+ "No servers yet. Press ＋ to install one, or to add an existing server by choosing its start script (start.bat, run.bat, start.sh…).": "아직 서버가 없어요. ＋를 눌러 새로 설치하거나, 시작 스크립트(start.bat, run.bat, start.sh…)를 골라 기존 서버를 추가하세요.",
+ "↺  Start over": "↺  처음으로",
+ "another program": "다른 프로그램",
+ "Port {0} is used by {1} (PID {2}){3}. Stop that program, or give this server another port in Server management → Settings.": "포트 {0}을(를) {1} (PID {2}){3}이(가) 쓰고 있어요. 그 프로그램을 끄거나, 서버 관리 → 설정에서 이 서버의 포트를 바꾸세요.",
+ "Add an existing server (its start script)…": "기존 서버 추가 (시작 스크립트)…",
+ "Fill in default values": "기본값으로 채우기",
+ "{0}: branch {1} (Bedrock server {2})": "{0}: {1} 브랜치 (베드락 서버 {2})",
+ "▶  Start in a window": "▶  창으로 실행",
+ "Change settings and try again": "설정 고치고 다시 시도",
+ "Add a server": "서버 추가",
+ "🖥  Manage it in the dashboard": "🖥  대시보드에서 관리하기",
+ "Install a new server…": "새 서버 설치…"
 }

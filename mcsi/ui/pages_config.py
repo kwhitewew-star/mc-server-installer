@@ -19,7 +19,7 @@ from ..core.net import Cancelled
 from .pages_setup import Page
 from ..core.providers import PROVIDERS
 from .state import bedrock, local_ip, open_path
-from .widgets import (ACCENT, DANGER, MUTED, OK, WARN, Button, CheckBurst, ElideLabel, Glass, NoWheelCombo,
+from .widgets import (ACCENT, DANGER, MUTED, OK, WARN, Button, CheckBurst, ElideLabel, Glass, LinkButton, NoWheelCombo,
                          NoWheelSpin, Progress, Spinner, Toggle, label, wrap_label)
 from ..core.versions import props_moved_to_gamerules
 
@@ -768,25 +768,39 @@ class DonePage(Page):
         self.extra.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         il.addWidget(self.extra)
         self.root.addWidget(self.info)
-        btns = QHBoxLayout()
-        self.dash_btn = Button(_("🖥  Open in dashboard"), "primary")
+        # one clear next step, then quiet links for the rest (not seven buttons in a row)
+        main = QHBoxLayout()
+        main.setSpacing(10)
+        self.dash_btn = Button(_("🖥  Manage it in the dashboard"), "primary")
+        self.dash_btn.setMinimumHeight(50)
         self.dash_btn.clicked.connect(lambda: self.dashboard.emit(str(Path(self.st.folder).expanduser())))
-        self.run_btn = Button(_("▶  Start server"))
-        self.run_btn.clicked.connect(self._run)
-        self.copy_btn = Button(_("Copy address"))
-        self.copy_btn.clicked.connect(self._copy)
-        self.port_btn = Button(_("Port forwarding"))
-        self.port_btn.clicked.connect(self.port_guide.emit)
-        self.open_btn = Button(_("Open folder"))
-        self.open_btn.clicked.connect(lambda: open_path(str(Path(self.st.folder).expanduser())))
-        self.again = Button(_("Start over"))
-        self.again.clicked.connect(self.restart.emit)
-        self.retry = Button(_("Change settings"))
+        self.retry = Button(_("Change settings and try again"), "primary")
+        self.retry.setMinimumHeight(50)
         self.retry.clicked.connect(lambda: self.back_to.emit("summary"))
-        for b in (self.dash_btn, self.run_btn, self.copy_btn, self.port_btn, self.open_btn, self.retry, self.again):
-            btns.addWidget(b)
-        btns.addStretch(1)
-        self.root.addLayout(btns)
+        self.run_main = Button(_("▶  Run it"), "primary")
+        self.run_main.setMinimumHeight(50)
+        self.run_main.clicked.connect(self._run)
+        for b in (self.dash_btn, self.retry, self.run_main):
+            main.addWidget(b, 1)
+        self.root.addSpacing(6)
+        self.root.addLayout(main)
+        links = QHBoxLayout()
+        links.setSpacing(2)
+        self.run_btn = LinkButton(_("▶  Start in a window"))
+        self.run_btn.clicked.connect(self._run)
+        self.copy_btn = LinkButton(_("📋  Copy address"))
+        self.copy_btn.clicked.connect(self._copy)
+        self.port_btn = LinkButton(_("🌐  Port forwarding"))
+        self.port_btn.clicked.connect(self.port_guide.emit)
+        self.open_btn = LinkButton(_("📁  Open folder"))
+        self.open_btn.clicked.connect(lambda: open_path(str(Path(self.st.folder).expanduser())))
+        self.again = LinkButton(_("↺  Start over"))
+        self.again.clicked.connect(self.restart.emit)
+        for b in (self.run_btn, self.copy_btn, self.port_btn, self.open_btn):
+            links.addWidget(b)
+        links.addStretch(1)
+        links.addWidget(self.again)
+        self.root.addLayout(links)
         self.root.addStretch(1)
         self._addr = ""
 
@@ -798,18 +812,16 @@ class DonePage(Page):
         ip = local_ip()
         self._addr = f"{ip}:{port}" if port != default_port else ip
         self.burst.play(ok)
-        self.run_btn.setVisible(ok)
-        self.dash_btn.setVisible(ok)
-        self.copy_btn.setVisible(ok)
-        self.port_btn.setVisible(ok)
-        self.retry.setVisible(not ok)
         from ..core import events as ev
         e = ev.find(st.event) if st.event else None
+        self.dash_btn.setVisible(ok and not e)
+        self.run_main.setVisible(bool(ok and e))
+        self.retry.setVisible(not ok)
+        self.run_btn.setVisible(ok and not e)
+        self.copy_btn.setVisible(ok and not e)
+        self.port_btn.setVisible(ok and not e)
+        self.copy_btn.setText(_("📋  Copy address"))
         if ok and e:
-            self.dash_btn.setVisible(False)
-            self.copy_btn.setVisible(False)
-            self.port_btn.setVisible(False)
-            self.run_btn.setText(_("▶  Run it"))
             self.h.setText(_("Installed!"))
             self.sub.setText(_("{0} {1} is ready. Run start.bat in the folder.").format(e.icon, e.name))
             self.addr.setText(_("<b>Folder</b>  <span style='color:{0}'>{1}</span>").format(
@@ -817,7 +829,6 @@ class DonePage(Page):
             self.extra.setText(_("This is a joke loader, not a real server: it installs instantly, and "
                                  "start.bat plays a short animation and exits."))
             return
-        self.run_btn.setText(_("▶  Start server"))
         if ok:
             self.h.setText(_("Installed!"))
             self.sub.setText(_("Your {0} {1} server is ready.").format(PROVIDERS[st.server].name, st.mc))

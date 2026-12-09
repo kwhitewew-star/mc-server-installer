@@ -33,6 +33,22 @@ def in_use_udp(port: int) -> bool:
         s.close()
 
 
+def port_owner(port: int, udp: bool = False):
+    """(pid, program name, program path) of the process holding a local port, or None when unknown."""
+    try:
+        import psutil
+        for c in psutil.net_connections(kind="udp" if udp else "tcp"):
+            if c.laddr and c.laddr.port == port and c.pid and (udp or c.status == psutil.CONN_LISTEN):
+                try:
+                    pr = psutil.Process(c.pid)
+                    return c.pid, pr.name(), pr.exe() or ""
+                except (psutil.Error, OSError):
+                    return c.pid, "", ""
+    except Exception:            # no permission, or psutil missing on this system
+        return None
+    return None
+
+
 def problems(values: dict) -> tuple[list[str], list[str]]:
     """(errors that block the install, warnings) for the port settings."""
     errors, warns = [], []

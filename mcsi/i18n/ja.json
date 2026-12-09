@@ -1471,5 +1471,20 @@
  "• Folia with a Java agent: most Paper plugins load, but plugins that are not thread-safe can still break. The agent is added to the start command.": "• Java エージェント付きの Folia です。多くの Paper プラグインが読み込めますが、スレッドセーフでないものは壊れることがあります。エージェントは起動コマンドに追加されます。",
  "Folia + an agent so most Paper plugins load": "Folia + エージェントで多くの Paper プラグインが動く",
  "• Most regular plugins do not work on Folia and its forks.": "• 通常のプラグインの多くは Folia とそのフォークでは動きません。",
- "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper・Spigot プラグイン用ブリッジ"
+ "Folia + a bridge for Paper and Spigot plugins": "Folia + Paper・Spigot プラグイン用ブリッジ",
+ "🌐  Port forwarding": "🌐  ポート開放",
+ "📁  Open folder": "📁  フォルダーを開く",
+ "📋  Copy address": "📋  アドレスをコピー",
+ "No servers yet. Press ＋ to install one, or to add an existing server by choosing its start script (start.bat, run.bat, start.sh…).": "まだサーバーがありません。＋ を押して新しくインストールするか、起動スクリプト (start.bat, run.bat, start.sh…) を選んで既存のサーバーを追加してください。",
+ "↺  Start over": "↺  最初から",
+ "another program": "別のプログラム",
+ "Port {0} is used by {1} (PID {2}){3}. Stop that program, or give this server another port in Server management → Settings.": "ポート {0} は {1} (PID {2}){3} が使っています。そのプログラムを止めるか、サーバー管理 → 設定でこのサーバーのポートを変えてください。",
+ "Add an existing server (its start script)…": "既存のサーバーを追加 (起動スクリプト)…",
+ "Fill in default values": "既定値を入れる",
+ "{0}: branch {1} (Bedrock server {2})": "{0}: ブランチ {1} (統合版サーバー {2})",
+ "▶  Start in a window": "▶  ウィンドウで起動",
+ "Change settings and try again": "設定を直してもう一度",
+ "Add a server": "サーバーを追加",
+ "🖥  Manage it in the dashboard": "🖥  ダッシュボードで管理",
+ "Install a new server…": "新しいサーバーをインストール…"
 }

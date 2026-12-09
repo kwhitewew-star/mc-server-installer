@@ -14,7 +14,7 @@ from ...i18n import _
 from ...core import servers as S
 from ...core.providers import PROVIDERS
 from ..state import local_ip, open_path, run_async
-from ..widgets import ACCENT, MUTED, WARN, Button, ElideLabel, Hover, label, wrap_label
+from ..widgets import ACCENT, MENU_QSS, MUTED, WARN, ElideLabel, Hover, label, switch_page, wrap_label
 
 from .common import Dot, Panel, STATE_TEXT, Segmented, Tab, scroll, small_btn
 from .console import ConsoleTab
@@ -108,21 +108,22 @@ class Dashboard(QWidget):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 16, 14, 14)
         sl.setSpacing(8)
-        sl.addWidget(label(_("My servers"), "h2"))
-        add = Button(_("＋ Add server (start script)"))
-        add.clicked.connect(self.add_script)
-        sl.addWidget(add)
-        new = Button(_("Install a new server"), "primary")
-        new.clicked.connect(self.install_new.emit)
-        sl.addWidget(new)
+        head = QHBoxLayout()
+        head.addWidget(label(_("My servers"), "h2"), 1)
+        self.b_add = small_btn("＋")                  # one "add" button: install a new one, or bring in an existing one
+        self.b_add.setFixedSize(42, 40)
+        self.b_add.setToolTip(_("Add a server"))
+        self.b_add.clicked.connect(self._add_menu)
+        head.addWidget(self.b_add)
+        sl.addLayout(head)
         inner = QWidget()
         self.list_lay = QVBoxLayout(inner)
         self.list_lay.setContentsMargins(0, 4, 4, 0)
         self.list_lay.setSpacing(6)
         self.list_lay.addStretch(1)
         sl.addWidget(scroll(inner), 1)
-        self.empty = wrap_label(_("No servers yet. Install one, or add an existing server by choosing its start "
-                                  "script (start.bat, run.bat, start.sh…)."))
+        self.empty = wrap_label(_("No servers yet. Press ＋ to install one, or to add an existing server by choosing "
+                                  "its start script (start.bat, run.bat, start.sh…)."))
         sl.addWidget(self.empty)
         body.addWidget(side)
 
@@ -285,7 +286,8 @@ class Dashboard(QWidget):
     def _maybe_attach(self, c: Controller):
         """A server started outside the app (its port is taken): follow its log and talk over RCON."""
         def check(sig):
-            return S.port_in_use(c.server)
+            # a port held by a program outside this server's folder is another server (or app): not this one
+            return S.port_in_use(c.server) and (S.port_holder(c.server) or ("?",))[0] != "other"
 
         def ok(busy):
             if busy and c.runner.state == "stopped":
@@ -316,11 +318,13 @@ class Dashboard(QWidget):
 
     # ---- tabs ----
     def show_tab(self, key: str):
+        keys = [k for k, _t, _c in self.TABS]
+        direction = 1 if keys.index(key) >= keys.index(self.cur_tab) else -1
         self.cur_tab = key
         self.seg.set(key)
-        self.stack.setCurrentWidget(self.tabs[key])
         if self.ctl:
-            self.tabs[key].show_server()
+            self.tabs[key].show_server()            # fill it first, so the animation shows the real content
+        switch_page(self.stack, self.tabs[key], direction, duration=300, dist=28)
 
     # ---- events from controllers ----
     def _line(self, c: Controller, kind: str, text: str):
@@ -379,7 +383,8 @@ class Dashboard(QWidget):
         self.b_power.kind = "primary" if stopped else "danger"
         self.b_power.setEnabled(has and st != "stopping")
         self.b_power.update()
-        self.b_restart.setEnabled(has and st in ("running", "stopped"))
+        self.b_restart.setVisible(has and st in ("starting", "running"))
+        self.b_restart.setEnabled(has and st == "running")
         self.b_more.setEnabled(has)
 
     def _power(self):
@@ -425,15 +430,23 @@ class Dashboard(QWidget):
         if QMessageBox.question(self, _("Force stop"), text) == QMessageBox.StandardButton.Yes:
             self.ctl.kill()
 
+    def _add_menu(self):
+        from PyQt6.QtWidgets import QMenu
+        m = QMenu(self)
+        m.setStyleSheet(MENU_QSS)
+        m.addAction(_("Install a new server…"), self.install_new.emit)
+        m.addAction(_("Add an existing server (its start script)…"), self.add_script)
+        m.exec(self.b_add.mapToGlobal(self.b_add.rect().bottomLeft()))
+
     def _more(self):
         from PyQt6.QtWidgets import QMenu
         c = self.ctl
         if not c:
             return
         m = QMenu(self)
-        m.setStyleSheet("QMenu { background:#151b30; border:1px solid rgba(255,255,255,0.15); padding:6px; }"
-                        "QMenu::item { padding:7px 18px; border-radius:6px; }"
-                        "QMenu::item:selected { background: rgba(45,212,191,0.25); }")
+        m.setStyleSheet(MENU_QSS)
+        rs = m.addAction(_("Restart"), c.restart)
+        rs.setEnabled(c.runner.state in ("running", "stopped"))
         fs = m.addAction(_("Force stop"), self._kill)
         fs.setEnabled(c.runner.state in ("starting", "running", "stopping"))
         m.addSeparator()

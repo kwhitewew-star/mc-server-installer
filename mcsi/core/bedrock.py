@@ -40,6 +40,10 @@ GO_MIN = (1, 26)                    # Dragonfly's go.mod
 NODE_DIST = "https://nodejs.org/dist"
 NODE_MAJOR = 20                     # BDSX
 BDS_OLD = "https://www.minecraft.net/bedrockdedicatedserver/bin-win"    # Mojang keeps old BDS zips here
+# BDSX's installer still downloads BDS from minecraft.azureedge.net, which is gone: point it at the same files
+# on minecraft.net (its installer replaces %BDS_VERSION%). Also: answer its EULA question, skip its git update.
+BDSX_ENV = {"BDSX_BDS_LINK": BDS_OLD + "/bedrock-server-%BDS_VERSION%.zip", "BDSX_YES": "y",
+            "BDSX_SKIP_GIT_CHECK": "y"}
 DEFAULT_PORT = 19132
 MACHINE = platform.machine().lower()
 LINUX = platform.system() == "Linux"
@@ -77,7 +81,7 @@ def _name_re(templates: list[str]) -> str:
     return "|".join(rf"(?:^|[\]:>|]\s*){a}" for a in alts)
 
 
-READY_RE = re.compile(r"Server started|For help, type|" + "|".join(_flex(t.split("{%0}")[0]) + r"[\d.,]+" for t in _READY_T))
+READY_RE = re.compile(r"Server started|For help, type|\[LiteLoader\] Repository: |" + "|".join(_flex(t.split("{%0}")[0]) + r"[\d.,]+" for t in _READY_T))
 JOIN_RE = re.compile(r"Player connected: ([^,]{1,32}),|" + _name_re(_JOIN_T))
 LEAVE_RE = re.compile(r"Player disconnected: ([^,]{1,32}),|" + _name_re(_LEFT_T))
 LIST_HEAD_RE = re.compile("|".join(_flex(t).replace(r"\{%0\}", r"(\d+)").replace(r"\{%1\}", r"(\d+)") + r"\s*$"
@@ -727,41 +731,61 @@ class BDSX(BedrockProvider):
     """BDS + node.js plugins (TypeScript). BDSX's own installer downloads the BDS version it supports into
     bedrock_server/; it starts through bdsx.bat (Windows only)."""
     repo = "bdsx/bdsx"
+    # BDSX has no releases: each branch targets one BDS version (master = newest, stable = an older one)
+    BRANCHES = (("master", "1.21.3.01"), ("1.20.61-mdisprgm", "1.20.61.01"), ("stable", "1.18.12.01"))
+    _store: dict = {}
 
-    def list_versions(self, snapshots):
+    def branches(self) -> list[tuple[str, str]]:
+        """(branch, BDS version) for each BDSX branch worth installing, read from the branch itself."""
         import json
         from .net import get_bytes
-        try:
-            raw = get_bytes(f"https://raw.githubusercontent.com/{self.repo}/master/bdsx/version-bds.json")
-            return [str(json.loads(raw))]
-        except (NetError, ValueError):
-            return ["1.21.3.01"]
+        if "b" in BDSX._store:
+            return BDSX._store["b"]
+        out = []
+        for br, known in self.BRANCHES:
+            try:
+                raw = get_bytes(f"https://raw.githubusercontent.com/{self.repo}/{br}/bdsx/version-bds.json")
+                out.append((br, str(json.loads(raw))))
+            except (NetError, ValueError):
+                out.append((br, known))
+        BDSX._store["b"] = out
+        return out
+
+    def list_versions(self, snapshots):
+        return [v for _b, v in self.branches()]
+
+    def branch_for(self, version: str) -> str:
+        return next((b for b, v in self.branches() if v == version), "master")
 
     def install(self, ctx, version, build):
         node = ensure_node(ctx)
+        branch = self.branch_for(version)
+        ctx.log(_("{0}: branch {1} (Bedrock server {2})").format("BDSX", branch, version))
         src = ctx.folder / ".mcsi" / "bdsx-src"
         shutil.rmtree(src, ignore_errors=True)
         if shutil.which("git"):
-            ctx.run(["git", "clone", "--depth", "1", f"https://github.com/{self.repo}.git", str(src)], ctx.folder)
+            ctx.run(["git", "clone", "--depth", "1", "--branch", branch, f"https://github.com/{self.repo}.git",
+                     str(src)], ctx.folder)
             shutil.rmtree(src / ".git", ignore_errors=True)
         else:
             arc = ctx.folder / ".mcsi" / "bdsx.zip"
-            ctx.download(f"https://codeload.github.com/{self.repo}/zip/refs/heads/master", arc)
+            ctx.download(f"https://codeload.github.com/{self.repo}/zip/refs/heads/{branch}", arc)
             extract(arc, src)
             arc.unlink(missing_ok=True)
             strip_one_level(src)
         ctx.log(_("{0}: source code from GitHub (no checksum is published; downloaded over HTTPS only)").format(
             "BDSX"))
         merge_into(src, ctx.folder)
-        env = {"PATH": f"{node}{os.pathsep}{os.environ.get('PATH', '')}", "BDSX_YES": "y",
-               "BDSX_SKIP_GIT_CHECK": "y"}
+        env = {"PATH": f"{node}{os.pathsep}{os.environ.get('PATH', '')}", **BDSX_ENV}
         ctx.log(_("npm sets up BDSX and downloads Bedrock server {0} (a few minutes).").format(version))
         with _env(env):
             ctx.run([str(node / "npm.cmd"), "install"], ctx.folder)
         if not (ctx.folder / "bedrock_server" / "bedrock_server.exe").exists():
             raise NetError(_("{0} was not found in the downloaded archive.").format("bedrock_server.exe"))
         return BLaunch(win=["bdsx.bat"], unix=["bdsx.bat"],
-                       env={"PATH": f"{node};%PATH%", "BDSX_YES": "y", "BDSX_SKIP_GIT_CHECK": "y"})
+                       env={"PATH": f"{node};%PATH%", **BDSX_ENV,
+                            # start.bat: %% keeps the placeholder for BDSX instead of an empty variable
+                            "BDSX_BDS_LINK": BDSX_ENV["BDSX_BDS_LINK"].replace("%", "%%")})
 
 
 class _env:
