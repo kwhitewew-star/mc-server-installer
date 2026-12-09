@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.3.1
+
+- **No leftover picture when switching fast.** Clicking again while a slide was still playing (My servers ↔
+  Install a server, or dashboard tabs) switched the page at once underneath, but the first slide kept playing
+  its picture of the page you had just left on top, then jumped to the real one at the end. A new switch now
+  ends the running slide first, so the picture always matches the page that is really there (a fast-click test
+  saw the wrong picture 13 times before, 0 now).
+
 ## 2.1.3
 
 - **Older versions of the app start again after you used this one.** Every version keeps your last choices in

@@ -335,3 +335,26 @@ def test_sliding_page_is_known_while_hidden():
     tr.a.setCurrentTime(tr.a.duration())                 # end it: the stack is back and nothing is left over
     app.processEvents()
     assert stack.isVisible() and tr not in W.ACTIVE and stack.currentWidget() is b
+
+
+def test_fast_second_switch_ends_the_first_slide():
+    pytest.importorskip("PyQt6.QtWidgets")
+    from PyQt6.QtWidgets import QApplication, QStackedWidget, QWidget
+    from mcsi.ui import widgets as W
+    app = QApplication.instance() or QApplication([])
+    stack = QStackedWidget()
+    a, b, c = QWidget(), QWidget(), QWidget()
+    for x in (a, b, c):
+        stack.addWidget(x)
+    stack.resize(200, 100)
+    stack.show()
+    app.processEvents()
+    W.ANIM["on"] = True
+    W.switch_page(stack, b, 1)
+    first = W.ACTIVE[-1]
+    W.switch_page(stack, c, 1)                          # clicked again while b was still sliding in
+    assert first not in W.ACTIVE and not first.isVisible()
+    assert all(t.page is stack.currentWidget() for t in W.ACTIVE if t.stack is stack)
+    for t in [t for t in W.ACTIVE if t.stack is stack]:
+        t.end_now()
+    assert stack.currentWidget() is c and stack.isVisible()

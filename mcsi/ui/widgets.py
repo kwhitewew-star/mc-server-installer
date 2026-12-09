@@ -270,6 +270,13 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
     """Show ``new_w`` in a QStackedWidget with a slide + fade (instantly when animations are off or the stack is
     not on screen). The stack keeps its place in the layout while the snapshots play, so nothing around it
     moves, and the whole window repaints at the end (no leftover image of the old page over a 3D view)."""
+    for t in list(ACTIVE):                   # still sliding (fast clicks): end that slide first, or its picture of
+        try:                                 # an old page stays on top of the new one
+            same = t.stack is stack
+        except RuntimeError:
+            same = False
+        if same:
+            t.end_now()
     old_w = stack.currentWidget()
     if old_w is new_w or not ANIM["on"] or not stack.isVisible() or old_w is None:
         stack.setCurrentWidget(new_w)
@@ -289,8 +296,9 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
     stack.hide()
 
     def finish():
-        if tr in ACTIVE:
-            ACTIVE.remove(tr)
+        if tr not in ACTIVE:                 # already ended (end_now, then the animation's own finished signal)
+            return
+        ACTIVE.remove(tr)
         stack.show()
         tr.hide()
         tr.deleteLater()
@@ -303,6 +311,15 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
     tr = Transition(holder, pm_old, pm_new, direction, finish, duration, dist)
     tr.setGeometry(stack.geometry())
     tr.stack, tr.page = stack, new_w
+
+    def end_now():
+        try:
+            tr.a.stop()
+            finish()
+        except RuntimeError:                 # its window is already gone (closing the app mid-slide)
+            if tr in ACTIVE:
+                ACTIVE.remove(tr)
+    tr.end_now = end_now
     ACTIVE.append(tr)
     tr.start()
     return True
