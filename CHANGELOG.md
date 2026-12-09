@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.2.1
+
+- **No more bright flash between the installer and the dashboard** (My servers ↔ Install a server). During the
+  slide the page is hidden behind its snapshot, and hidden panels used to drop out of the 3D view's frosted
+  glass, so for a moment the whole window lost its darker glass and lit up (measured: from 88 to 120 average
+  brightness), then fell back when the slide ended. Panels of the page that is sliding in now keep their frosted
+  glass for the whole slide, moving with the snapshot, so the brightness stays steady. The same applies to the
+  installer's pages and the dashboard's tabs.
+
 ## 2.1.2
 
 - **No more bright flash when changing pages.** The slide used snapshots of the pages, and Qt filled their

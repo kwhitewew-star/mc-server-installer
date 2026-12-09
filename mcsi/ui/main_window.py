@@ -701,14 +701,22 @@ class MainWindow(QWidget):
                 self.dash_bg.show()
 
     def glass_rects(self):
+        from .widgets import ACTIVE
         out = []
         for g in list(Glass.registry):
-            if not g.isVisible() or g.window() is not self or g.width() < 4:
+            if g.window() is not self or g.width() < 4:
                 continue
-            if self._busy and g not in self._outer_glass:
-                continue
+            dx = 0.0
+            if not g.isVisible():
+                # a page sliding in is hidden behind its snapshot: keep frosting its panels where the snapshot
+                # draws them, or those areas lose their darker glass for the slide and the page flashes brighter
+                tr = next((t for t in ACTIVE if t.page is not None and t.page.isAncestorOf(g)
+                           and g.isVisibleTo(t.page)), None)
+                if tr is None:
+                    continue
+                dx = tr.new_offset()
             tl = g.mapTo(self, g.rect().topLeft())
-            out.append((tl.x(), tl.y(), g.width(), g.height(), g.radius))
+            out.append((int(tl.x() + dx), tl.y(), g.width(), g.height(), g.radius))
         out.sort(key=lambda r: -(r[2] * r[3]))
         return out
 

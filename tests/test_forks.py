@@ -314,3 +314,24 @@ def test_page_snapshot_is_transparent():
     w.resize(40, 20)
     img = snapshot(w).toImage()
     assert img.pixelColor(39, 19).alpha() == 0 and app is not None
+
+
+def test_sliding_page_is_known_while_hidden():
+    pytest.importorskip("PyQt6.QtWidgets")
+    from PyQt6.QtWidgets import QApplication, QStackedWidget, QWidget
+    from mcsi.ui import widgets as W
+    app = QApplication.instance() or QApplication([])
+    stack = QStackedWidget()
+    a, b = QWidget(), QWidget()
+    stack.addWidget(a)
+    stack.addWidget(b)
+    stack.resize(200, 100)
+    stack.show()
+    app.processEvents()
+    W.ANIM["on"] = True
+    assert W.switch_page(stack, b, 1)
+    tr = W.ACTIVE[-1]
+    assert tr.page is b and not stack.isVisible() and 0 < tr.new_offset() <= tr.dist
+    tr.a.setCurrentTime(tr.a.duration())                 # end it: the stack is back and nothing is left over
+    app.processEvents()
+    assert stack.isVisible() and tr not in W.ACTIVE and stack.currentWidget() is b

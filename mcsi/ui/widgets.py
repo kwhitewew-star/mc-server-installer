@@ -205,6 +205,7 @@ def mix(a: QColor, b: QColor, t: float) -> QColor:
 
 # ------------------------------------------------------------------ Page transitions
 ANIM = {"on": True}          # the "Page transition animation" setting (main window keeps it in sync)
+ACTIVE: list = []            # transitions playing now (the 3D view keeps frosting the incoming page's panels)
 
 
 class Transition(QWidget):
@@ -215,6 +216,8 @@ class Transition(QWidget):
         super().__init__(parent)
         self.old, self.new, self.dir, self.dist = old, new, direction, dist
         self.t = 0.0
+        self.stack = None            # the QStackedWidget being switched, and the page coming in
+        self.page = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.a = QVariantAnimation(self)
         self.a.setDuration(duration)
@@ -233,6 +236,13 @@ class Transition(QWidget):
         self.t = float(v)
         self.update()
 
+    def _k(self) -> float:
+        return min(1.0, max(0.0, (self.t - 0.12) / 0.88))
+
+    def new_offset(self) -> float:
+        """How far (px) the incoming page is drawn from its place right now."""
+        return self.dist * self.dir * (1 - self._k())
+
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -240,7 +250,7 @@ class Transition(QWidget):
         t = self.t
         p.setOpacity(max(0.0, 1 - t * 1.8))                  # the old page is gone by ~55 %
         p.drawPixmap(QPointF(-d * 0.6 * t, 0), self.old)
-        k = min(1.0, max(0.0, (t - 0.12) / 0.88))           # the new page follows a moment later
+        k = self._k()           # the new page follows a moment later
         p.setOpacity(k)
         p.drawPixmap(QPointF(d * (1 - k), 0), self.new)
 
@@ -270,6 +280,8 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
     pm_old = snapshot(old_w)
     stack.setCurrentWidget(new_w)
     new_w.resize(stack.size())
+    if new_w.layout() is not None:          # a page never shown yet: place its children before the picture
+        new_w.layout().activate()
     pm_new = snapshot(new_w)
     pol = stack.sizePolicy()
     pol.setRetainSizeWhenHidden(True)
@@ -277,6 +289,8 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
     stack.hide()
 
     def finish():
+        if tr in ACTIVE:
+            ACTIVE.remove(tr)
         stack.show()
         tr.hide()
         tr.deleteLater()
@@ -288,6 +302,8 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
 
     tr = Transition(holder, pm_old, pm_new, direction, finish, duration, dist)
     tr.setGeometry(stack.geometry())
+    tr.stack, tr.page = stack, new_w
+    ACTIVE.append(tr)
     tr.start()
     return True
 
