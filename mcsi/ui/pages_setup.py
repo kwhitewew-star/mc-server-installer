@@ -12,6 +12,7 @@ from ..core.java import best_for, find_javas, install_jdk
 from ..core.providers import PROVIDERS
 import re
 from .state import State, bedrock, default_folder, event_folder, modpack_folder, recommended_ram, run_async, total_ram_gb
+from . import logos
 from .widgets import (ACCENT, FlowLayout, DANGER, MUTED, OK, WARN, Button, Card, Glass, NoWheelCombo, NoWheelSpin,
                          Progress, Spinner, Toggle, label)
 from ..core.versions import is_release, required_java
@@ -205,6 +206,7 @@ class ServerPage(Page):
                          height=126 if p.kind == "bedrock" else 112)
                 if p.kind == "bedrock" and not p.supported:
                     c.setEnabled(False)
+                logos.apply(c, p.key)
                 self.group.addButton(c)
                 c.clicked.connect(lambda _=False, k=p.key: self._pick(k))
                 grid.addWidget(c, i // 3, i % 3)
@@ -241,6 +243,10 @@ class ServerPage(Page):
                 remote_icon.load(pack["icon_url"], got)
         for c in self.mp_cards.values():
             c.update()
+
+    def apply_logos(self):
+        for k, c in self.cards.items():
+            logos.apply(c, k)
 
     def enter(self):
         be = self.st.edition == "bedrock"

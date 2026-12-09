@@ -615,6 +615,9 @@ class MainWindow(QWidget):
         BASE_FOLDER["path"] = self.app("base_folder")
         from .widgets import ANIM
         ANIM["on"] = bool(self.app("transitions"))
+        from .logos import LOGOS
+        LOGOS["on"] = bool(self.app("logos"))
+        LOGOS["personal"] = bool(self.app("personal_avatars"))
         INCLUDE_LAUNCHER["on"] = bool(self.app("launcher_java"))
         if getattr(self, "gl", None):
             self.gl.parallax = bool(self.app("parallax"))
@@ -623,6 +626,8 @@ class MainWindow(QWidget):
 
     def _app_changed(self, key):
         self._apply_app_settings()
+        if key in ("logos", "personal_avatars") and hasattr(self, "pages"):
+            self.pages["server"].apply_logos()
         if key == "events_all_year" and hasattr(self, "events"):
             self._refresh_events()
         if key == "first_run_default":

@@ -8,7 +8,7 @@ import time
 from PyQt6.QtCore import (QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer,
                           QVariantAnimation, pyqtProperty)
 from PyQt6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QLinearGradient, QPainter, QPainterPath,
-                         QPen, QPixmap, QRadialGradient)
+                         QPen, QPixmap, QRadialGradient, QRegion)
 from PyQt6.QtWidgets import (QAbstractButton, QComboBox, QFrame, QLabel, QLayout, QPushButton, QSizePolicy,
                              QSpinBox, QWidget)
 
@@ -245,6 +245,17 @@ class Transition(QWidget):
         p.drawPixmap(QPointF(d * (1 - k), 0), self.new)
 
 
+def snapshot(w) -> QPixmap:
+    """A picture of a widget on a transparent background. QWidget.grab() fills the background with the light
+    palette colour first, which made every slide flash bright over the dark glass."""
+    dpr = w.devicePixelRatioF()
+    pm = QPixmap(max(1, int(w.width() * dpr)), max(1, int(w.height() * dpr)))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    w.render(pm, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+    return pm
+
+
 def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380, dist: int = 48) -> bool:
     """Show ``new_w`` in a QStackedWidget with a slide + fade (instantly when animations are off or the stack is
     not on screen). The stack keeps its place in the layout while the snapshots play, so nothing around it
@@ -256,10 +267,10 @@ def switch_page(stack, new_w, direction: int = 1, done=None, duration: int = 380
             done()
         return False
     holder = stack.parentWidget()
-    pm_old = old_w.grab()
+    pm_old = snapshot(old_w)
     stack.setCurrentWidget(new_w)
     new_w.resize(stack.size())
-    pm_new = new_w.grab()
+    pm_new = snapshot(new_w)
     pol = stack.sizePolicy()
     pol.setRetainSizeWhenHidden(True)
     stack.setSizePolicy(pol)

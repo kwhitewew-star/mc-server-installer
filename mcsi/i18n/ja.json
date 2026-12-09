@@ -1486,5 +1486,9 @@
  "Change settings and try again": "設定を直してもう一度",
  "Add a server": "サーバーを追加",
  "🖥  Manage it in the dashboard": "🖥  ダッシュボードで管理",
- "Install a new server…": "新しいサーバーをインストール…"
+ "Install a new server…": "新しいサーバーをインストール…",
+ "Project logos": "プロジェクトのロゴ",
+ "Shows each server type's own logo (its GitHub organisation picture, or its Modrinth icon), loaded from there; the logos belong to their projects. When off, cards show a letter.": "サーバーの種類ごとに、そのプロジェクトのロゴ (GitHub 組織の画像または Modrinth のアイコン) をそこから読み込んで表示します。ロゴは各プロジェクトのものです。オフにすると文字で表示します。",
+ "Use the developer's GitHub picture": "開発者の GitHub 画像を使う",
+ "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "一人で作られたサーバーの種類 (Kindling, Tessera, EtheriumMC, Arclight) で、文字の代わりにその人の GitHub プロフィール画像を表示します。個人の画像なので毎回 GitHub から読み込み、保存しません。"
 }

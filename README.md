@@ -237,3 +237,13 @@ Then add the code to `LANGUAGES` in `mcsi/i18n/__init__.py`. Keep placeholders s
 
 [MIT](LICENSE). Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 Server software is downloaded from each project's own servers and remains under its own license.
+
+## Project logos
+
+The app ships no third-party logos. The server-type cards show each project's own GitHub organisation picture
+(or its Modrinth icon), loaded from GitHub / Modrinth when the card is shown. These logos and names belong to
+their projects and are used only to identify the software a card installs; this app is not affiliated with or
+endorsed by them. Settings → Display → "Project logos" switches them off. For one-person projects the card
+keeps a letter unless you turn on "Use the developer's GitHub picture"; that picture is loaded from GitHub each
+time and never saved.
+

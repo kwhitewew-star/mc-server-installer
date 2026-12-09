@@ -22,6 +22,8 @@ APP_DEFAULTS = {
     "parallax": True,
     "particles": True,
     "server_anim": True,
+    "logos": True,
+    "personal_avatars": False,
     "hide_client_mods": True,
     "launcher_java": True,
     "language": "en",
@@ -45,6 +47,13 @@ ITEMS = [
     ("parallax", _("3D view follows the mouse"), "", _("Display")),
     ("particles", _("Particles"), "", _("Display")),
     ("server_anim", _("Server type animation"), _("A 3D animation for the chosen server (e.g. Paper's paper plane, CraftBukkit's lava bucket)"), _("Display")),
+    ("logos", _("Project logos"), _("Shows each server type's own logo (its GitHub organisation picture, or its "
+                                    "Modrinth icon), loaded from there; the logos belong to their projects. When "
+                                    "off, cards show a letter."), _("Display")),
+    ("personal_avatars", _("Use the developer's GitHub picture"),
+     _("For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub "
+       "profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time "
+       "and never saved."), _("Display")),
     ("check_updates", _("Check for updates at startup"), _("Shows a notice when a new version is released on GitHub."), _("Updates · events")),
     ("events_all_year", _("Show event loaders all year"), _("Limited-time joke loaders (Halloween, Christmas...) normally appear only during their event."), _("Updates · events")),
 ]

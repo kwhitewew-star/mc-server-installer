@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.2
+
+- **No more bright flash when changing pages.** The slide used snapshots of the pages, and Qt filled their
+  background with its light default colour, so every page change flashed light grey over the dark glass. The
+  snapshots are now taken on a transparent background, so the slide looks like the page itself.
+- **Project logos on the server-type cards** instead of letters (Paper's paper plane, Fabric's scroll, Purpur's
+  cube…). Nothing is copied into the app: each logo is the project's own GitHub organisation picture, or its
+  Modrinth icon for FoliaForAll and UniversalFolia, loaded from there when the card is shown, cached, and used
+  only to show which project the card installs. The logos belong to their projects. Types whose repository
+  belongs to a person (Kindling, Tessera, EtheriumMC, Arclight), Folia, Youer, Banner and Mojang's own servers
+  keep their letter. Settings → Display → "Project logos" turns them off.
+- **"Use the developer's GitHub picture"** (Settings → Display, off by default): for the one-person projects
+  (Kindling, Tessera, EtheriumMC, Arclight) the card shows that person's GitHub profile picture instead of a
+  letter. Since it is a personal picture and not a project logo, it is loaded from GitHub each time it is shown,
+  kept in memory only and never written to disk.
+
 ## 2.1.1
 
 **Fixes from the first real installs of LiteLoaderBDS and BDSX, smoother screens, fewer buttons.**

@@ -284,3 +284,33 @@ def test_port_holder_tells_this_server_from_another(monkeypatch, tmp_path):
     assert S.port_holder(srv)[:3] == ("other", 8, "bedrock_server_mod.exe")
     monkeypatch.setattr(ports, "port_owner", lambda p, udp=False: None)
     assert S.port_holder(srv) is None
+
+
+def test_logos_only_for_project_owned_pictures():
+    pytest.importorskip("PyQt6.QtWidgets")
+    from mcsi.ui import logos
+    for k in ("kindling", "tessera", "etheriummc", "arclight", "vanilla", "bds", "folia"):
+        assert not logos.has_logo(k)                     # personal avatars, Mojang, or no own picture: letter
+    got = []
+    logos.url_for("paper", got.append)
+    assert got == ["https://avatars.githubusercontent.com/PaperMC?size=96"]
+    for k in logos.GITHUB_ORG:
+        assert k in PROVIDERS
+    logos.LOGOS["personal"] = True                       # opt-in: the developer's own GitHub picture
+    try:
+        got = []
+        logos.url_for("kindling", got.append)
+        assert logos.has_logo("kindling") and got == ["https://avatars.githubusercontent.com/jonax1337?size=96"]
+    finally:
+        logos.LOGOS["personal"] = False
+
+
+def test_page_snapshot_is_transparent():
+    pytest.importorskip("PyQt6.QtWidgets")
+    from PyQt6.QtWidgets import QApplication, QLabel
+    from mcsi.ui.widgets import snapshot
+    app = QApplication.instance() or QApplication([])
+    w = QLabel("x")
+    w.resize(40, 20)
+    img = snapshot(w).toImage()
+    assert img.pixelColor(39, 19).alpha() == 0 and app is not None

@@ -23,7 +23,9 @@ def _disk_path(url: str):
     return DISK / (hashlib.sha1(url.encode()).hexdigest() + ".img")
 
 
-def _fetch(url: str) -> bytes:
+def _fetch(url: str, disk: bool = True) -> bytes:
+    if not disk:                                   # shown, never saved to disk
+        return get_bytes(url, timeout=10, cache_sec=0, retries=1)
     f = _disk_path(url)
     try:
         if f.is_file() and time.time() - f.stat().st_mtime < DISK_DAYS * 86400:
@@ -39,8 +41,9 @@ def _fetch(url: str) -> bytes:
     return data
 
 
-def load(url: str, cb) -> None:
-    """Call cb(QImage) on the main thread once the icon is there (right away if it's cached)."""
+def load(url: str, cb, disk: bool = True) -> None:
+    """Call cb(QImage) on the main thread once the icon is there (right away if it's cached). disk=False: kept
+    in memory for this run only, never written to the disk cache."""
     if not url:
         return
     if url in _mem:
@@ -66,7 +69,7 @@ def load(url: str, cb) -> None:
             except RuntimeError:      # the widget was deleted meanwhile
                 pass
 
-    run_async(lambda sig: _fetch(url), ok, lambda m: _waiting.pop(url, None), pool=icon_pool())
+    run_async(lambda sig: _fetch(url, disk), ok, lambda m: _waiting.pop(url, None), pool=icon_pool())
 
 
 class RemoteIcon(QWidget):

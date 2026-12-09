@@ -1486,5 +1486,9 @@
  "Change settings and try again": "Cambiar ajustes y reintentar",
  "Add a server": "Añadir servidor",
  "🖥  Manage it in the dashboard": "🖥  Gestionarlo en el panel",
- "Install a new server…": "Instalar un servidor nuevo…"
+ "Install a new server…": "Instalar un servidor nuevo…",
+ "Project logos": "Logotipos de los proyectos",
+ "Shows each server type's own logo (its GitHub organisation picture, or its Modrinth icon), loaded from there; the logos belong to their projects. When off, cards show a letter.": "Muestra el logotipo de cada tipo de servidor (la imagen de su organización en GitHub o su icono de Modrinth), cargado desde allí; los logotipos pertenecen a sus proyectos. Desactivado, las tarjetas muestran una letra.",
+ "Use the developer's GitHub picture": "Usar la foto de GitHub del desarrollador",
+ "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "En los tipos de servidor hechos por una persona (Kindling, Tessera, EtheriumMC, Arclight), muestra su foto de perfil de GitHub en lugar de una letra. Es una foto personal: se carga de GitHub cada vez y nunca se guarda."
 }
