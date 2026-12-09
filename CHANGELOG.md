@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.3
+
+- **Older versions of the app start again after you used this one.** Every version keeps your last choices in
+  the same `config.json`. After picking one of the newer server types (Kindling, Pufferfish, BDSX…), an older
+  version (2.0.x, 1.x) opened later stopped right away with `KeyError: 'kindling'`, because it did not know
+  that type. The file now keeps the "server" entry to a type every released version knows (Paper, or BDS for
+  Bedrock) and stores the real choice separately, so this version still reopens on the type you picked and an
+  older one opens on Paper / BDS. Checked by starting the real 2.0.2 app on a file written by 2.1.3.
+- Going the other way, a server type this version does not know (saved by a future one) no longer stops it
+  either: it starts on Paper / BDS.
+- If an older version still stops with `KeyError`, open 2.1.3 once and close it: that rewrites the file.
+
 ## 2.1.2.1
 
 - **No more bright flash between the installer and the dashboard** (My servers ↔ Install a server). During the

@@ -37,6 +37,14 @@ BEDROCK_STEPS = {
 }
 
 
+# Server types every released version of the app knows (1.0 had the Java ones, 2.0 added these Bedrock ones).
+# state.json keeps "server" within them, so an older app opened later still starts.
+LEGACY_SERVERS = frozenset({
+    "vanilla", "paper", "purpur", "folia", "spigot", "bukkit", "fabric", "quilt", "legacyfabric", "babric",
+    "forge", "neoforge", "mohist", "youer", "arclight", "banner",
+    "bds", "levilamina", "endstone", "pocketmine", "powernukkitx", "nukkitmot", "dragonfly"})
+
+
 def bedrock(server: str):
     """The Bedrock provider for a server key, or None for Java Edition servers."""
     from ..core.providers import PROVIDERS
@@ -76,6 +84,11 @@ class State:
         d.pop("modpack", None)
         d.pop("modpack_source", None)
         d["values"] = {k: v for k, v in self.values.items() if k in schema.BY_KEY}
+        # Older versions of the app read the same file and stop with KeyError on a server type they do not know
+        # (e.g. 2.0.x and "kindling"). They get a type they know; the real choice is kept apart for this version.
+        d["current"] = {"server": self.server, "mc": self.mc, "build": self.build}
+        if self.server not in LEGACY_SERVERS:
+            d["server"], d["mc"], d["build"] = ("bds" if self.edition == "bedrock" else "paper"), "", ""
         if not self.app.get("remember", True):
             d = {"app": self.app, "fx": self.fx, "mode": self.mode}
         try:
@@ -102,6 +115,12 @@ class State:
                   "addons", "addons_ctx"):
             if k in d:
                 setattr(s, k, d[k])
+        from ..core.providers import PROVIDERS
+        cur = d.get("current")
+        if isinstance(cur, dict) and cur.get("server") in PROVIDERS:           # written by 2.1.3 or newer
+            s.server, s.mc, s.build = cur["server"], str(cur.get("mc", "")), str(cur.get("build", ""))
+        if s.server not in PROVIDERS:          # a type from a newer version of the app: start from the default
+            s.server, s.mc, s.build = ("bds" if s.edition == "bedrock" else "paper"), "", ""
         for k, v in d.get("values", {}).items():
             spec = schema.BY_KEY.get(k)
             if spec and isinstance(v, type(spec.default)):
