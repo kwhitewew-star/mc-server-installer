@@ -71,12 +71,24 @@ def _rel_parts(name: str) -> tuple[str, ...]:
     return parts
 
 
+def _resolved(p: Path) -> tuple[str, ...]:
+    """The real path of p as comparable parts: links in the part that exists are resolved, the rest is
+    appended as written. (os.path.realpath on a path that does not exist yet can come back in a different form
+    on Windows than for the same folder once it exists, e.g. while parallel downloads create it, which made
+    a safe "mods/x.jar" look outside.)"""
+    p = Path(os.path.abspath(p))
+    tail = []
+    while not p.exists() and p.parent != p:
+        tail.append(p.name)
+        p = p.parent
+    base = Path(os.path.realpath(p)).joinpath(*reversed(tail))
+    return tuple(os.path.normcase(x) for x in base.parts)
+
+
 def inside(root: Path, target: Path) -> bool:
-    """Is target root itself or below it (compared by path components, links resolved)?"""
-    try:
-        return Path(os.path.realpath(target)).is_relative_to(Path(os.path.realpath(root)))
-    except ValueError:            # different drives on Windows
-        return False
+    """Is target root itself or below it (compared by path components, links resolved, case as the OS does)?"""
+    r, t = _resolved(root), _resolved(target)
+    return len(t) >= len(r) and t[:len(r)] == r
 
 
 def target_for(root: Path, name: str) -> Optional[Path]:

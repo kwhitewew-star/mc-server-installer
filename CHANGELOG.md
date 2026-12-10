@@ -35,9 +35,14 @@
   refused. The entry limit is high (10 million) on purpose: large modpacks and worlds hold hundreds of thousands
   of files; the free-space check is what protects the disk. A zip entry cannot write more than the size it
   declares. Applies to modpack files too.
-- 18 new tests for these cases (tampered backup, backup without a world, vanilla / Bukkit / plugin-world /
+- **Windows: modpack files were wrongly called unsafe.** While parallel downloads were creating `mods`, the
+  "is it inside the server folder" check compared a real path of a folder that did not exist yet with one that
+  did, and Windows returns those in different forms, so `mods/m5.jar` looked outside (caught by the Windows
+  release tests). The check now resolves only the part that exists, appends the rest, and compares folder by
+  folder in the OS's letter case.
+- 19 new tests for these cases (tampered backup, backup without a world, vanilla / Bukkit / plugin-world /
   world-container / 26.1+ layouts, a world missing from an old backup, unreadable file, modpack through a link, size
-  and file-count limits).
+  and file-count limits, the Windows path case).
 
 ## 2.2.0
 

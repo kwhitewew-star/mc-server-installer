@@ -409,3 +409,18 @@ def test_paper_26_world_container_in_paper_global(tmp_path):
     assert S.world_container(srv) == ""
     g.write_text("misc:\n  world-container: worlds\n", encoding="utf-8")
     assert S.world_container(srv) == "worlds"
+
+
+def test_inside_does_not_depend_on_realpath_of_missing_folders(tmp_path, monkeypatch):
+    # On Windows, realpath() of a folder that does not exist yet can come back in another form than once it
+    # exists (parallel modpack downloads create "mods" meanwhile); "mods/x.jar" must still count as inside.
+    real = os.path.realpath
+
+    def odd(p, *a, **k):
+        return real(p, *a, **k) if os.path.exists(p) else "/elsewhere" + str(p)
+    monkeypatch.setattr(A.os.path, "realpath", odd)
+    root = tmp_path / "a"
+    assert A.inside(root, root / "mods" / "x.jar")             # nothing exists yet
+    root.mkdir()
+    assert A.inside(root, root / "mods" / "x.jar")             # root exists, mods not
+    assert not A.inside(root, tmp_path / "a-evil" / "x.jar")
