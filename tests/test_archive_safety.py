@@ -203,3 +203,209 @@ def test_config_is_saved_atomically(cfg, monkeypatch):
     s.save()
     assert json.loads(f.read_text(encoding="utf-8"))["server"] == "purpur"
     assert not f.with_name(f.name + ".tmp").exists()
+
+
+# ---------------------------------------------------------------- 2.3.0 review
+def test_restore_only_touches_world_folders(tmp_path):
+    srv = _server(tmp_path)
+    arc = _zip(tmp_path / "evil.zip", [("world/level.dat", b"restored"), ("start.sh", b"rm -rf ~"),
+                                        ("server.properties", b"online-mode=false"), ("plugins/evil.jar", b"x"),
+                                        ("world_backdoor/x", b"x")])
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "world" / "level.dat").read_bytes() == b"restored"
+    assert (srv.folder / "start.sh").read_text(encoding="utf-8") == "echo"
+    assert "level-name=world" in (srv.folder / "server.properties").read_text(encoding="utf-8")
+    assert not (srv.folder / "plugins").exists() and not (srv.folder / "world_backdoor").exists()
+
+
+def test_restore_without_a_world_changes_nothing(tmp_path):
+    srv = _server(tmp_path)
+    arc = _zip(tmp_path / "noworld.zip", [("start.sh", b"rm -rf ~")])
+    with pytest.raises(ValueError):
+        S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "world" / "level.dat").read_bytes() == b"current"
+    assert (srv.folder / "start.sh").read_text(encoding="utf-8") == "echo"
+
+
+def test_bedrock_world_roots(tmp_path):
+    assert S.world_roots(S.Server(id="b", name="b", script=str(tmp_path / "s.bat"), kind="bds"))[0].as_posix() == "worlds"
+    bx = S.world_roots(S.Server(id="x", name="x", script=str(tmp_path / "s.bat"), kind="bdsx"))[0]
+    assert bx.as_posix() == "bedrock_server/worlds"
+    df = S.world_roots(S.Server(id="d", name="d", script=str(tmp_path / "s.bat"), kind="dragonfly"))[0]
+    assert df.as_posix() == "world"
+
+
+def test_backup_with_an_unreadable_file_fails(tmp_path, monkeypatch):
+    srv = _server(tmp_path)
+    (srv.folder / "world" / "region").mkdir()
+    (srv.folder / "world" / "region" / "r.0.0.mca").write_bytes(b"r")
+    real = zipfile.ZipFile.write
+
+    def write(self, filename, arcname=None, *a, **k):
+        if str(arcname).endswith(".mca"):
+            raise PermissionError("locked")
+        return real(self, filename, arcname, *a, **k)
+    monkeypatch.setattr(zipfile.ZipFile, "write", write)
+    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+    with pytest.raises(S.BackupError) as e:
+        S.create_backup(srv)
+    assert e.value.skipped and "r.0.0.mca" in e.value.skipped[0]
+    assert not S.list_backups(srv)                                    # nothing that looks like a good backup
+    assert not list(S.backup_dir(srv).glob("*.part"))
+
+
+def test_modpack_does_not_write_through_an_existing_link(tmp_path):
+    if os.name == "nt":
+        pytest.skip("symlinks need extra rights on Windows")
+    from mcsi.core import modpack as M
+    folder, outside = tmp_path / "server", tmp_path / "outside"
+    folder.mkdir()
+    outside.mkdir()
+    (folder / "plugins").symlink_to(outside)
+    p = _zip(tmp_path / "pack.zip", [("overrides/plugins/x.jar", b"x"), ("overrides/config/a.toml", b"a")])
+    with zipfile.ZipFile(p) as z, pytest.raises(M.PackError):
+        M._extract_dir(z, "overrides", folder)
+    assert not (outside / "x.jar").exists()
+
+
+def test_archive_bigger_than_allowed_is_refused(tmp_path):
+    big = _zip(tmp_path / "bomb.zip", [("a.bin", b"\0" * 2_000_000)])     # compresses to a few KB
+    with pytest.raises(A.UnsafeArchive):
+        A.extract(big, tmp_path / "out", max_bytes=1_000_000)
+    assert not (tmp_path / "out" / "a.bin").exists()
+
+
+def test_archive_bigger_than_the_free_disk_is_refused(tmp_path, monkeypatch):
+    arc = _zip(tmp_path / "a.zip", [("a.bin", b"\0" * 10_000)])
+    monkeypatch.setattr(A, "_free_bytes", lambda d: 100)               # almost no space left
+    with pytest.raises(A.UnsafeArchive):
+        A.extract(arc, tmp_path / "out")
+
+
+def test_too_many_entries_are_refused(tmp_path, monkeypatch):
+    arc = _zip(tmp_path / "many.zip", [(f"f{i}", b"") for i in range(30)])
+    monkeypatch.setattr(A, "MAX_FILES", 10)
+    with pytest.raises(A.UnsafeArchive):
+        A.extract(arc, tmp_path / "out")
+
+
+# ---------------------------------------------------------------- world layouts (vanilla, Bukkit, plugin worlds)
+def test_vanilla_style_world_with_dimensions_inside(tmp_path):
+    srv = _server(tmp_path)
+    arc = _zip(tmp_path / "v.zip", [("world/level.dat", b"v"), ("world/DIM-1/region/r.0.0.mca", b"n"),
+                                     ("world/DIM1/region/r.0.0.mca", b"e"), ("world/datapacks/p/pack.mcmeta", b"{}")])
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "world/DIM-1/region/r.0.0.mca").read_bytes() == b"n"
+    assert (srv.folder / "world/datapacks/p/pack.mcmeta").exists()
+
+
+def test_plugin_worlds_are_backed_up_and_restored(tmp_path):
+    srv = _server(tmp_path)
+    lobby = srv.folder / "lobby"
+    (lobby / "region").mkdir(parents=True)
+    (lobby / "level.dat").write_bytes(b"lobby")
+    (srv.folder / "plugins").mkdir()
+    (srv.folder / "plugins" / "level.dat").write_bytes(b"not a world")
+    assert [d.name for d in S.world_dirs(srv)] == ["world", "lobby"]
+    b = S.create_backup(srv)
+    with zipfile.ZipFile(b.path) as z:
+        assert "lobby/level.dat" in z.namelist() and not any(n.startswith("plugins/") for n in z.namelist())
+    arc = _zip(tmp_path / "mv.zip", [("world/level.dat", b"w2"), ("lobby/level.dat", b"lobby2"),
+                                      ("resource/level.dat", b"res"), ("plugins/level.dat", b"x"),
+                                      ("plugins/evil.jar", b"x"), ("sneaky/level.dat", b"x"), ("sneaky/run.sh", b"x"),
+                                      ("world/evil.jar", b"x")])
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (lobby / "level.dat").read_bytes() == b"lobby2"
+    assert (srv.folder / "resource" / "level.dat").read_bytes() == b"res"          # a plugin world from the backup
+    assert (srv.folder / "plugins" / "level.dat").read_bytes() == b"not a world"   # never a world
+    assert not (srv.folder / "plugins" / "evil.jar").exists()
+    assert not (srv.folder / "sneaky").exists()                                     # had a program in it
+    assert not (srv.folder / "world" / "evil.jar").exists()                         # programs never restored
+
+
+def test_world_container_from_bukkit_yml(tmp_path):
+    srv = _server(tmp_path)
+    import shutil
+    shutil.rmtree(srv.folder / "world")
+    (srv.folder / "bukkit.yml").write_text("settings:\n  world-container: worlds\n", encoding="utf-8")
+    (srv.folder / "worlds" / "world").mkdir(parents=True)
+    (srv.folder / "worlds" / "world" / "level.dat").write_bytes(b"c")
+    assert S.world_dirs(srv) == [srv.folder / "worlds" / "world"]
+    arc = _zip(tmp_path / "c.zip", [("worlds/world/level.dat", b"c2"), ("world/level.dat", b"wrong place")])
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "worlds/world/level.dat").read_bytes() == b"c2"
+
+
+def test_world_container_cannot_point_outside(tmp_path):
+    srv = _server(tmp_path)
+    for bad in ("../elsewhere", "/abs", "C:/x"):
+        (srv.folder / "bukkit.yml").write_text(f"settings:\n  world-container: '{bad}'\n", encoding="utf-8")
+        assert S.world_container(srv) == ""
+
+
+def test_big_modpacks_are_not_limited_by_file_count():
+    assert A.MAX_FILES >= 5_000_000
+
+
+def test_world_missing_from_the_backup_is_kept(tmp_path):
+    srv = _server(tmp_path)
+    lobby = srv.folder / "lobby"
+    lobby.mkdir()
+    (lobby / "level.dat").write_bytes(b"keep me")
+    arc = _zip(tmp_path / "old.zip", [("world/level.dat", b"restored")])        # made before "lobby" existed
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "world/level.dat").read_bytes() == b"restored"
+    assert (lobby / "level.dat").read_bytes() == b"keep me"
+
+
+# ---------------------------------------------------------------- Java 26.1+ world format
+NEW_WORLD = [("world/level.dat", b"L"), ("world/players/data/u.dat", b"p"), ("world/data/minecraft/maps/1.dat", b"m"),
+             ("world/dimensions/minecraft/overworld/region/r.0.0.mca", b"o"),
+             ("world/dimensions/minecraft/the_nether/region/r.0.0.mca", b"n"),
+             ("world/dimensions/minecraft/the_end/data/minecraft/ender_dragon_fight.dat", b"e"),
+             ("world/dimensions/minecraft/overworld/paper-world.yml", b"y"),
+             ("world/dimensions/myplugin/pvp_arena/region/r.0.0.mca", b"a")]
+
+
+def test_new_world_format_is_backed_up_and_restored(tmp_path):
+    srv = _server(tmp_path)
+    srv.mc = "26.3"
+    arc = _zip(tmp_path / "new.zip", NEW_WORLD)
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    w = srv.folder / "world"
+    assert (w / "dimensions/minecraft/the_nether/region/r.0.0.mca").read_bytes() == b"n"
+    assert (w / "dimensions/myplugin/pvp_arena/region/r.0.0.mca").read_bytes() == b"a"   # plugin world (Paper 26.1+)
+    assert (w / "players/data/u.dat").exists() and (w / "dimensions/minecraft/overworld/paper-world.yml").exists()
+    b = S.create_backup(srv)
+    with zipfile.ZipFile(b.path) as z:
+        assert "world/dimensions/myplugin/pvp_arena/region/r.0.0.mca" in z.namelist()
+
+
+def test_new_world_format_is_refused_on_an_older_server(tmp_path):
+    srv = _server(tmp_path)
+    srv.mc = "1.21.11"
+    arc = _zip(tmp_path / "new.zip", NEW_WORLD)
+    with pytest.raises(ValueError) as e:
+        S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert "26.1" in str(e.value)
+    assert (srv.folder / "world" / "level.dat").read_bytes() == b"current"
+
+
+def test_old_format_backup_on_a_new_server_is_allowed(tmp_path):
+    srv = _server(tmp_path)                               # Paper 1.21 style: three folders
+    srv.mc = "26.3"                                       # the server converts it on its next start
+    arc = _zip(tmp_path / "old.zip", [("world/level.dat", b"o"), ("world_nether/DIM-1/region/r.0.0.mca", b"n"),
+                                       ("world_nether/level.dat", b"n"), ("world_the_end/level.dat", b"e")])
+    S.restore_backup(srv, S.Backup(arc, arc.stat().st_size, 0))
+    assert (srv.folder / "world_nether/DIM-1/region/r.0.0.mca").read_bytes() == b"n"
+    assert (srv.folder / "world_the_end/level.dat").exists()
+
+
+def test_paper_26_world_container_in_paper_global(tmp_path):
+    srv = _server(tmp_path)
+    (srv.folder / "config").mkdir()
+    g = srv.folder / "config" / "paper-global.yml"
+    g.write_text("misc:\n  world-container: .\n", encoding="utf-8")        # Paper 26's default
+    assert S.world_container(srv) == ""
+    g.write_text("misc:\n  world-container: worlds\n", encoding="utf-8")
+    assert S.world_container(srv) == "worlds"

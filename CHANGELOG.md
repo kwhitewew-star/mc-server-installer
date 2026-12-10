@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.3.0
+
+**Second round of review fixes: backups and modpacks.**
+
+- **Restoring a backup only restores worlds.** Only world folders are taken from a backup; anything else in it
+  (`start.bat`, `server.properties`, plugins …) is ignored, and program or script files (`.jar`, `.exe`, `.sh`,
+  `.dll`, `.py` …) are never written, even inside a world folder. World folders are:
+  - the level name, plus `_nether` and `_the_end` for Bukkit-style servers (vanilla, Fabric and Forge keep the
+    dimensions inside the one folder, which is covered the same way);
+  - inside `bukkit.yml`'s `world-container` when it is set (a path leading outside the server is ignored);
+  - any other folder with a `level.dat` at its top (Multiverse and other plugin worlds), unless it is a known
+    non-world folder (`plugins`, `mods`, `config`, `libraries` …) or holds a program file;
+  - Bedrock: `worlds` (BDSX `bedrock_server/worlds`, Dragonfly `world`).
+  - **Java 26.1+ format**: vanilla 26.1 moved every dimension into the world folder
+    (`world/dimensions/minecraft/overworld`, `the_nether`, `the_end`; players in `world/players`), and Paper
+    26.1+ does the same, also for plugin worlds (`world/dimensions/<namespace>/<key>`). One world folder holds
+    them all, so it is backed up and restored as one. Paper 26 keeps `world-container` in
+    `config/paper-global.yml`, which is read too. Checked on a real Paper 26.4 server: back up, damage the
+    world, restore, start again: same regions and `level.dat`, loads without errors.
+  - A 26.1+ world cannot be loaded by an older server (the server would start a new world over it): restoring
+    one onto a server running a version before 26.1 is refused and nothing changes. An older-format backup on a
+    26.1+ server is allowed: the server converts it on its next start.
+  Only the worlds the backup brings are replaced: a world missing from an older backup stays. A backup with no
+  world for the server changes nothing and says which folders it looked for.
+- **Backups include plugin worlds** (any folder with a `level.dat`, and worlds inside `world-container`).
+- **Modpacks no longer write through a link already in the server folder** (a `plugins` or `mods` link that
+  points elsewhere). Modpack files now go through the same checks as every other archive.
+- **A backup that could not read a file is not saved.** Before, unreadable files (locked, no permission) were
+  skipped and the backup still showed as done. Now each file is checked first (with one retry for a file that
+  is busy for a moment); if any still cannot be read, no backup file is kept and the message lists them.
+- **Archives that would fill the disk are refused before unpacking**: the unpacked size is checked against the
+  free space (keeping 512 MB spare) and an optional limit, and archives with more than 500,000 entries are
+  refused. The entry limit is high (10 million) on purpose: large modpacks and worlds hold hundreds of thousands
+  of files; the free-space check is what protects the disk. A zip entry cannot write more than the size it
+  declares. Applies to modpack files too.
+- 18 new tests for these cases (tampered backup, backup without a world, vanilla / Bukkit / plugin-world /
+  world-container / 26.1+ layouts, a world missing from an old backup, unreadable file, modpack through a link, size
+  and file-count limits).
+
 ## 2.2.0
 
 **Safety and reliability fixes from a code review.**

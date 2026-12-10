@@ -1494,5 +1494,11 @@
  "The backup could not be read, so nothing was changed: {0}": "バックアップを読めなかったため、何も変更していません: {0}",
  "The backup is empty: {0}": "バックアップが空です: {0}",
  "Unsafe link in the archive: {0} → {1}": "アーカイブに安全でないリンクがあります: {0} → {1}",
- "Unsafe path in the archive: {0}": "アーカイブに安全でないパスがあります: {0}"
+ "Unsafe path in the archive: {0}": "アーカイブに安全でないパスがあります: {0}",
+ "Not enough disk space to unpack {0}: it needs {1:.1f} GB, {2:.1f} GB is free.": "{0} を展開するディスク容量が足りません: {1:.1f} GB 必要ですが、空きは {2:.1f} GB です。",
+ "The backup was not saved: {0} file(s) could not be read, e.g. {1}. Stop the server (or wait for it to finish saving) and try again.": "バックアップは保存されませんでした: {0} 個のファイルを読めませんでした (例: {1})。サーバーを止めるか、保存が終わるのを待ってからもう一度試してください。",
+ "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0} は展開すると {1:.1f} GB になり、上限 ({2:.1f} GB) を超えます。",
+ "The backup has no world for this server (looked for: {0}).": "このバックアップにはこのサーバーのワールドがありません (探した場所: {0})。",
+ "{0} holds too many files ({1}).": "{0} のファイル数が多すぎます ({1} 個)。",
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "このバックアップのワールドは Minecraft {0} 以降の新しい形式です (すべての次元が world/dimensions/ にあります)。このサーバーは {1} なので読み込めず、何も変更していません。"
 }

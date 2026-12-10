@@ -1494,5 +1494,11 @@
  "The backup could not be read, so nothing was changed: {0}": "No se pudo leer la copia de seguridad, así que no se cambió nada: {0}",
  "The backup is empty: {0}": "La copia de seguridad está vacía: {0}",
  "Unsafe link in the archive: {0} → {1}": "Enlace no seguro en el archivo: {0} → {1}",
- "Unsafe path in the archive: {0}": "Ruta no segura en el archivo: {0}"
+ "Unsafe path in the archive: {0}": "Ruta no segura en el archivo: {0}",
+ "Not enough disk space to unpack {0}: it needs {1:.1f} GB, {2:.1f} GB is free.": "No hay espacio suficiente para descomprimir {0}: necesita {1:.1f} GB y quedan {2:.1f} GB.",
+ "The backup was not saved: {0} file(s) could not be read, e.g. {1}. Stop the server (or wait for it to finish saving) and try again.": "La copia no se guardó: no se pudieron leer {0} archivo(s), p. ej. {1}. Detén el servidor (o espera a que termine de guardar) y vuelve a intentarlo.",
+ "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0} ocuparía {1:.1f} GB al descomprimirse, más de lo permitido ({2:.1f} GB).",
+ "The backup has no world for this server (looked for: {0}).": "La copia no contiene un mundo de este servidor (se buscó: {0}).",
+ "{0} holds too many files ({1}).": "{0} contiene demasiados archivos ({1}).",
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "Esta copia contiene un mundo guardado con Minecraft {0} o posterior (todas las dimensiones en world/dimensions/). Este servidor usa {1}, que no puede cargarlo, así que no se cambió nada."
 }

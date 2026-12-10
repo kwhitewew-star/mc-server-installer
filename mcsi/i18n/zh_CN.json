@@ -1494,5 +1494,11 @@
  "The backup could not be read, so nothing was changed: {0}": "无法读取备份，因此没有做任何更改：{0}",
  "The backup is empty: {0}": "备份是空的：{0}",
  "Unsafe link in the archive: {0} → {1}": "压缩包中有不安全的链接：{0} → {1}",
- "Unsafe path in the archive: {0}": "压缩包中有不安全的路径：{0}"
+ "Unsafe path in the archive: {0}": "压缩包中有不安全的路径：{0}",
+ "Not enough disk space to unpack {0}: it needs {1:.1f} GB, {2:.1f} GB is free.": "磁盘空间不足，无法解压 {0}：需要 {1:.1f} GB，只剩 {2:.1f} GB。",
+ "The backup was not saved: {0} file(s) could not be read, e.g. {1}. Stop the server (or wait for it to finish saving) and try again.": "备份未保存：有 {0} 个文件无法读取（例如 {1}）。请停止服务器（或等它保存完）后重试。",
+ "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0} 解压后为 {1:.1f} GB，超过上限（{2:.1f} GB）。",
+ "The backup has no world for this server (looked for: {0}).": "此备份中没有此服务器的世界（查找位置：{0}）。",
+ "{0} holds too many files ({1}).": "{0} 中的文件太多（{1} 个）。",
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "此备份中的世界是 Minecraft {0} 或更新版本保存的新格式（所有维度都在 world/dimensions/ 中）。此服务器运行 {1}，无法加载，因此没有做任何更改。"
 }

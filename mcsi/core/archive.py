@@ -30,6 +30,36 @@ class UnsafeArchive(ValueError):
     pass
 
 
+# Big modpacks and big worlds can hold several hundred thousand files, so the file count only stops absurd
+# archives; the real guard is the free-space check below.
+MAX_FILES = 10_000_000
+SPARE_BYTES = 512 * 1024 * 1024       # always leave this much free on the disk
+
+
+def _free_bytes(dest: Path) -> int:
+    p = Path(dest)
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    try:
+        return shutil.disk_usage(p).free
+    except OSError:
+        return 1 << 62
+
+
+def _check_size(archive: Path, dest: Path, total: int, count: int, max_bytes: Optional[int]) -> None:
+    """Refuse archives that unpack to more files or bytes than allowed, or than the disk has room for (an archive
+    of a few MB can claim many GB: it would fill the disk)."""
+    if count > MAX_FILES:
+        raise UnsafeArchive(_("{0} holds too many files ({1}).").format(archive.name, count))
+    if max_bytes is not None and total > max_bytes:
+        raise UnsafeArchive(_("{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).").format(
+            archive.name, total / 1e9, max_bytes / 1e9))
+    free = _free_bytes(dest)
+    if total + SPARE_BYTES > free:
+        raise UnsafeArchive(_("Not enough disk space to unpack {0}: it needs {1:.1f} GB, {2:.1f} GB is free.").format(
+            archive.name, (total + SPARE_BYTES) / 1e9, free / 1e9))
+
+
 def _rel_parts(name: str) -> tuple[str, ...]:
     """The member name as safe relative path parts ("" = nothing to write, e.g. "./")."""
     n = name.replace("\\", "/")
@@ -69,14 +99,25 @@ def _zip_is_link(info: zipfile.ZipInfo) -> bool:
     return stat.S_ISLNK(info.external_attr >> 16)
 
 
+def names(archive: Path) -> list[str]:
+    """The member names of a .zip or tar archive (nothing is unpacked)."""
+    if archive.name.lower().endswith(".zip") or zipfile.is_zipfile(archive):
+        with zipfile.ZipFile(archive) as z:
+            return z.namelist()
+    with tarfile.open(archive) as t:
+        return t.getnames()
+
+
 def check(archive: Path, root: Path) -> None:
     """Raise UnsafeArchive if any member would land outside root (nothing is written)."""
     extract(archive, root, dry_run=True)
 
 
 def extract(archive: Path, dest: Path, wanted: Callable[[str], bool] = lambda n: True,
-            dry_run: bool = False) -> int:
-    """Unpack archive into dest; ``wanted(name)`` can skip members. Returns the number of files written."""
+            dry_run: bool = False, max_bytes: Optional[int] = None) -> int:
+    """Unpack archive into dest; ``wanted(name)`` can skip members. Returns the number of files written.
+    The unpacked size is checked first (``max_bytes``, the free disk space, at most MAX_FILES entries); the
+    sizes a zip declares are enforced while reading, so an entry cannot write more than it declared."""
     dest = Path(dest)
     if not dry_run:
         dest.mkdir(parents=True, exist_ok=True)
@@ -88,6 +129,8 @@ def extract(archive: Path, dest: Path, wanted: Callable[[str], bool] = lambda n:
                 if _zip_is_link(info):
                     raise UnsafeArchive(_("Unsafe path in the archive: {0}").format(info.filename))
                 _rel_parts(info.filename)
+            sel = [i for i in infos if not i.is_dir() and wanted(i.filename)]
+            _check_size(archive, dest, sum(i.file_size for i in sel), len(infos), max_bytes)
             if dry_run:
                 return 0
             for info in infos:
@@ -119,6 +162,8 @@ def extract(archive: Path, dest: Path, wanted: Callable[[str], bool] = lambda n:
                 if link is None or ".." in PurePosixPath(os.path.normpath(str(link)).replace("\\", "/")).parts \
                         or os.path.isabs(str(link)):
                     raise UnsafeArchive(_("Unsafe link in the archive: {0} → {1}").format(m.name, m.linkname))
+        sel = [m for m in members if m.isfile() and wanted(m.name)]
+        _check_size(archive, dest, sum(m.size for m in sel), len(members), max_bytes)
         if dry_run:
             return 0
         links = []

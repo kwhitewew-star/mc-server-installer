@@ -1494,5 +1494,11 @@
  "The backup could not be read, so nothing was changed: {0}": "백업을 읽을 수 없어서 아무것도 바꾸지 않았어요: {0}",
  "The backup is empty: {0}": "백업이 비어 있어요: {0}",
  "Unsafe link in the archive: {0} → {1}": "압축 파일에 안전하지 않은 링크가 있어요: {0} → {1}",
- "Unsafe path in the archive: {0}": "압축 파일에 안전하지 않은 경로가 있어요: {0}"
+ "Unsafe path in the archive: {0}": "압축 파일에 안전하지 않은 경로가 있어요: {0}",
+ "Not enough disk space to unpack {0}: it needs {1:.1f} GB, {2:.1f} GB is free.": "{0}을(를) 풀 디스크 공간이 부족해요: {1:.1f} GB가 필요한데 {2:.1f} GB만 남았어요.",
+ "The backup was not saved: {0} file(s) could not be read, e.g. {1}. Stop the server (or wait for it to finish saving) and try again.": "백업을 저장하지 않았어요: 파일 {0}개를 읽지 못했어요 (예: {1}). 서버를 끄거나 저장이 끝날 때까지 기다린 뒤 다시 시도하세요.",
+ "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0}은(는) 풀면 {1:.1f} GB가 되어 허용치({2:.1f} GB)를 넘어요.",
+ "The backup has no world for this server (looked for: {0}).": "이 백업에는 이 서버의 월드가 없어요 (찾은 위치: {0}).",
+ "{0} holds too many files ({1}).": "{0}에 파일이 너무 많아요 ({1}개).",
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "이 백업의 월드는 마인크래프트 {0} 이상에서 저장된 새 형식이에요 (모든 차원이 world/dimensions/ 안에 있음). 이 서버는 {1}이라 불러올 수 없어서 아무것도 바꾸지 않았어요."
 }

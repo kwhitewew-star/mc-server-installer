@@ -30,7 +30,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import asdict, dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Callable, Optional
 
 from ..i18n import _
@@ -527,16 +527,27 @@ def load_curseforge(v: PackVersion, dest_dir: Path, key: str, log: Callable[[str
 
 # ------------------------------------------------------------------ installing
 def _safe_target(folder: Path, rel: str) -> Path:
-    """Reject absolute paths and '..' so an archive cannot write outside the server folder."""
-    p = PurePosixPath(rel.replace("\\", "/"))
-    if p.is_absolute() or ".." in p.parts or not p.parts or re.match(r"^[A-Za-z]:", rel):
+    """Where a modpack file goes: inside the server folder, never through a link already there (a "plugins" or
+    "mods" link pointing elsewhere), the same checks as every other archive (core.archive)."""
+    from .archive import UnsafeArchive, target_for
+    try:
+        t = target_for(folder, rel)
+    except UnsafeArchive:
+        t = None
+    if t is None:
         raise PackError(_("Unsafe path in the modpack: {0}").format(rel))
-    return folder.joinpath(*p.parts)
+    return t
 
 
 def _extract_dir(z: zipfile.ZipFile, prefix: str, folder: Path, skip=None) -> int:
     n = 0
     prefix = prefix.rstrip("/") + "/" if prefix else ""
+    from .archive import UnsafeArchive, _check_size
+    sel = [i for i in z.infolist() if i.filename.startswith(prefix) and not i.is_dir()]
+    try:                                        # a pack claiming many GB would fill the disk
+        _check_size(Path(z.filename or "modpack"), folder, sum(i.file_size for i in sel), len(sel), None)
+    except UnsafeArchive as e:
+        raise PackError(str(e)) from None
     for info in z.infolist():
         if not info.filename.startswith(prefix) or info.is_dir():
             continue
@@ -545,6 +556,7 @@ def _extract_dir(z: zipfile.ZipFile, prefix: str, folder: Path, skip=None) -> in
             continue
         dest = _safe_target(folder, rel)
         dest.parent.mkdir(parents=True, exist_ok=True)
+        dest = _safe_target(folder, rel)        # again once its folders exist (none of them may be a link)
         with z.open(info) as src, open(dest, "wb") as out:
             shutil.copyfileobj(src, out)
         n += 1

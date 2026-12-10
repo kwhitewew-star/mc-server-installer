@@ -11,12 +11,13 @@ import json
 import os
 import re
 import shutil
+import tarfile
 import time
 import uuid
 import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Optional
 
 from ..i18n import _
@@ -247,13 +248,58 @@ def level_name(server: Server) -> str:
 
 
 # ------------------------------------------------------------------ worlds
+# Top-level folders that are never worlds, even with a level.dat inside (a tampered backup could try that).
+NOT_WORLDS = {"plugins", "mods", "config", "configs", "defaultconfigs", "libraries", "versions", "logs", "cache",
+              "crash-reports", "backups", "bin", "java", "jre", "runtime", "kubejs", "scripts", "resourcepacks",
+              ".mcsi", ".fabric", ".quilt", "bluemap", "dynmap", "update", "updates", "mods_disabled",
+              "plugins_disabled", "behavior_packs", "resource_packs", "development_behavior_packs",
+              "development_resource_packs", "bedrock_server_mod", "node_modules"}
+# Files a world never holds: programs and scripts. A restore never writes these.
+PROGRAM_EXT = {".jar", ".exe", ".bat", ".cmd", ".sh", ".ps1", ".psm1", ".vbs", ".dll", ".so", ".dylib", ".py",
+               ".pyc", ".js", ".mjs", ".ts", ".class", ".php", ".phar", ".msi", ".com", ".scr", ".lnk", ".whl"}
+
+
+def world_container(server: Server) -> str:
+    """The folder that holds the worlds when it is not the server folder: bukkit.yml settings.world-container
+    (Bukkit / Spigot / Paper before 26.1) or config/paper-global.yml world-container (Paper 26.1+). "." or a
+    path leading outside the server folder counts as none."""
+    for f in (server.folder / "config" / "paper-global.yml", server.folder / "bukkit.yml"):
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"^\s*world-container:\s*['\"]?([^'\"#\r\n]*)", text, re.M)
+        if not m:
+            continue
+        v = m.group(1).strip().replace("\\", "/")
+        if not v or v.startswith("/") or re.match(r"^[A-Za-z]:", v):
+            return ""
+        p = PurePosixPath(v.rstrip("/") or ".")
+        return "" if ".." in p.parts or p.as_posix() == "." else p.as_posix()
+    return ""
+
+
 def world_dirs(server: Server) -> list[Path]:
+    """The server's world folders. Java: the level name and its _nether / _the_end (Bukkit-style servers keep
+    each dimension apart; vanilla, Fabric and Forge keep them inside the one folder), inside bukkit.yml's
+    world-container if set, plus any other folder there holding a level.dat (Multiverse and other plugin worlds)."""
     if is_bedrock(server):
         from . import bedrock
         return bedrock.world_dirs(server.folder, server.kind)
+    base = server.folder / world_container(server) if world_container(server) else server.folder
     lv = level_name(server)
-    return [d for d in (server.folder / lv, server.folder / f"{lv}_nether", server.folder / f"{lv}_the_end")
-            if d.is_dir()]
+    out = [base / lv, base / f"{lv}_nether", base / f"{lv}_the_end"]
+    try:
+        out += sorted(d for d in base.iterdir() if d.is_dir() and not d.is_symlink()
+                      and d.name.lower() not in NOT_WORLDS and (d / "level.dat").is_file())
+    except OSError:
+        pass
+    seen, res = set(), []
+    for d in out:
+        if d.is_dir() and d not in seen:
+            seen.add(d)
+            res.append(d)
+    return res
 
 
 def dir_size(path: Path) -> int:
@@ -310,6 +356,14 @@ def list_backups(server: Server) -> list[Backup]:
     return sorted(out, key=lambda b: -b.when)
 
 
+class BackupError(ValueError):
+    """A backup that could not be completed; ``skipped`` lists the files that could not be read."""
+
+    def __init__(self, msg: str, skipped: list[str]):
+        super().__init__(msg)
+        self.skipped = skipped
+
+
 def create_backup(server: Server, progress: Callable[[float], None] = lambda f: None,
                   tag: str = "") -> Backup:
     """Zip the world folders. Files the running server holds open are read with sharing; session.lock is
@@ -330,17 +384,25 @@ def create_backup(server: Server, progress: Callable[[float], None] = lambda f: 
                 files.append(Path(root) / f)
     total = sum(_size(f) for f in files) or 1
     done = 0
+    skipped: list[str] = []
     tmp = out_dir / (name + ".part")
     try:
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             for f in files:
                 arc = f.relative_to(server.folder).as_posix()
+                if not _readable(f):            # a file locked right now: one more try before giving up
+                    time.sleep(0.5)
                 try:
                     z.write(f, arc)
-                except (PermissionError, OSError):
-                    continue                    # a file being written right now: skip, keep the rest
+                except OSError as e:            # the whole backup fails below (never a partial archive)
+                    skipped.append(f"{arc} ({e.__class__.__name__})")
+                    continue
                 done += _size(f)
                 progress(done / total)
+        if skipped:                             # an incomplete backup must not look like a good one
+            raise BackupError(_("The backup was not saved: {0} file(s) could not be read, e.g. {1}. Stop the "
+                                "server (or wait for it to finish saving) and try again.").format(
+                len(skipped), ", ".join(skipped[:3])), skipped)
         tmp.replace(out_dir / name)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -348,6 +410,14 @@ def create_backup(server: Server, progress: Callable[[float], None] = lambda f: 
     prune_backups(server, int(server.setting("backup_keep") or 10))
     p = out_dir / name
     return Backup(p, p.stat().st_size, p.stat().st_mtime)
+
+
+def _readable(f: Path) -> bool:
+    try:
+        with open(f, "rb"):
+            return True
+    except OSError:
+        return False
 
 
 def _size(f: Path) -> int:
@@ -370,6 +440,62 @@ def prune_backups(server: Server, keep: int) -> int:
     return n
 
 
+def world_roots(server: Server, backup_names: Optional[list[str]] = None) -> list[PurePosixPath]:
+    """The world folders a restore may write into, relative to the server folder: the server's own world
+    folders (existing or not) and, from the backup, any other folder with a level.dat at its top that is not a
+    known non-world folder and holds no programs (see NOT_WORLDS / PROGRAM_EXT)."""
+    if is_bedrock(server):
+        from . import bedrock
+        base = bedrock.data_dir(server.folder, server.kind)
+        name = "world" if bedrock.family_of(server.kind) == "dragonfly" else "worlds"
+        return [PurePosixPath((base / name).relative_to(server.folder).as_posix())]
+    cont = world_container(server)
+    pre = PurePosixPath(cont) if cont else PurePosixPath()
+    lv = level_name(server)
+    roots = [pre / n for n in (lv, f"{lv}_nether", f"{lv}_the_end")]
+    roots += [PurePosixPath(d.relative_to(server.folder).as_posix()) for d in world_dirs(server)]
+    if backup_names:
+        has_level, tainted = [], set()
+        depth = len(pre.parts)
+        for n in backup_names:
+            parts = PurePosixPath(n.replace("\\", "/")).parts
+            if len(parts) < depth + 2 or tuple(parts[:depth]) != pre.parts or parts[depth].lower() in NOT_WORLDS:
+                continue
+            root = PurePosixPath(*parts[:depth + 1])
+            if len(parts) == depth + 2 and parts[-1] == "level.dat" and root not in has_level:
+                has_level.append(root)
+            if PurePosixPath(parts[-1]).suffix.lower() in PROGRAM_EXT:
+                tainted.add(root)                       # a folder with programs in it is not a world
+        roots += [r for r in has_level if r not in tainted]
+    out = []
+    for r in roots:
+        if r not in out:
+            out.append(r)
+    return out
+
+
+NEW_FORMAT_FROM = "26.1"     # Java 26.1 moved every dimension to <world>/dimensions/<namespace>/<key>/ (one way)
+
+
+def uses_new_world_format(names: list[str], roots: list[PurePosixPath]) -> bool:
+    """Does a backup hold a world in the 26.1+ format (dimensions/ inside the world folder)?"""
+    for n in names:
+        parts = PurePosixPath(n.replace("\\", "/")).parts
+        for r in roots:
+            k = len(r.parts)
+            if len(parts) > k + 1 and parts[:k] == r.parts and parts[k] == "dimensions":
+                return True
+    return False
+
+
+def _in_world(name: str, roots: list[PurePosixPath]) -> bool:
+    p = PurePosixPath(name.replace("\\", "/"))
+    if p.suffix.lower() in PROGRAM_EXT:                 # never restore programs or scripts
+        return False
+    parts = p.parts
+    return any(len(parts) > len(r.parts) and parts[:len(r.parts)] == r.parts for r in roots)
+
+
 def restore_backup(server: Server, backup: Backup) -> Path:
     """Replace the world with a backup.
 
@@ -381,9 +507,25 @@ def restore_backup(server: Server, backup: Backup) -> Path:
     tmp = server.folder / f".restore-{stamp}"
     shutil.rmtree(tmp, ignore_errors=True)
     try:
-        extract(backup.path, tmp)
-        if not any(tmp.iterdir()):
-            raise ValueError(_("The backup is empty: {0}").format(backup.path.name))
+        from .archive import names as archive_names
+        listed = archive_names(backup.path)
+        roots = world_roots(server, listed)
+    except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError) as e:
+        raise ValueError(_("The backup could not be read, so nothing was changed: {0}").format(e)) from None
+    if not is_bedrock(server) and server.mc and uses_new_world_format(listed, roots):
+        from .versions import version_key
+        if version_key(server.mc) < version_key(NEW_FORMAT_FROM):
+            # a 26.1+ world cannot be read by an older server: it would start a fresh world over it
+            raise ValueError(_("This backup holds a world saved by Minecraft {0} or newer (all dimensions in "
+                               "world/dimensions/). This server runs {1}, which cannot load it, so nothing was "
+                               "changed.").format(NEW_FORMAT_FROM, server.mc))
+    try:
+        # only the world folders are taken from the backup: anything else in it (start.bat, server.properties,
+        # plugins …) is ignored, so a backup file cannot replace the server's programs or settings
+        extract(backup.path, tmp, wanted=lambda n: _in_world(n, roots))
+        if not tmp.exists() or not any(tmp.iterdir()):
+            raise ValueError(_("The backup has no world for this server (looked for: {0}).").format(
+                ", ".join(str(r) for r in roots)))
     except (UnsafeArchive, zipfile.BadZipFile, OSError, EOFError, ValueError) as e:
         shutil.rmtree(tmp, ignore_errors=True)
         if isinstance(e, UnsafeArchive):
@@ -396,12 +538,15 @@ def restore_backup(server: Server, backup: Backup) -> Path:
     trash = None
     moved: list[tuple[Path, Path]] = []
     try:
-        if world_dirs(server):
+        # only the worlds the backup brings are replaced; other worlds (e.g. a plugin world missing from an
+        # older backup) stay as they are
+        replaced = [d for d in world_dirs(server) if (tmp / d.relative_to(server.folder)).exists()]
+        if replaced:
             create_backup(server, tag="before-restore")
             keep_dir = backup_dir(server)
             trash = server.folder / f".old-world-{stamp}"
             trash.mkdir()
-            for d in world_dirs(server):
+            for d in replaced:
                 rel = d.relative_to(server.folder)
                 dst = trash / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
