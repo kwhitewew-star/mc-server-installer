@@ -1490,5 +1490,9 @@
  "Project logos": "项目图标",
  "Shows each server type's own logo (its GitHub organisation picture, or its Modrinth icon), loaded from there; the logos belong to their projects. When off, cards show a letter.": "为每种服务器显示其项目自己的图标（GitHub 组织头像或 Modrinth 图标），从那里加载；图标归各项目所有。关闭后卡片显示字母。",
  "Use the developer's GitHub picture": "使用开发者的 GitHub 头像",
- "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "对由个人开发的服务器类型（Kindling、Tessera、EtheriumMC、Arclight），用此人的 GitHub 头像代替字母。这是个人照片，因此每次从 GitHub 加载，从不保存。"
+ "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "对由个人开发的服务器类型（Kindling、Tessera、EtheriumMC、Arclight），用此人的 GitHub 头像代替字母。这是个人照片，因此每次从 GitHub 加载，从不保存。",
+ "The backup could not be read, so nothing was changed: {0}": "无法读取备份，因此没有做任何更改：{0}",
+ "The backup is empty: {0}": "备份是空的：{0}",
+ "Unsafe link in the archive: {0} → {1}": "压缩包中有不安全的链接：{0} → {1}",
+ "Unsafe path in the archive: {0}": "压缩包中有不安全的路径：{0}"
 }

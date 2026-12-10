@@ -9,8 +9,6 @@ import platform
 import re
 import shutil
 import subprocess
-import tarfile
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -152,12 +150,8 @@ def install_jdk(major: int, on_progress: Optional[Callable[[int, int], None]] = 
     if target.exists():
         shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True, exist_ok=True)
-    if ext == "zip":
-        with zipfile.ZipFile(archive) as z:
-            z.extractall(target)
-    else:
-        with tarfile.open(archive) as t:
-            t.extractall(target, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(target)
+    from .archive import extract
+    extract(archive, target)              # safe on every Python (no paths or links leading outside)
     archive.unlink(missing_ok=True)
     exe = "java.exe" if WINDOWS else "java"
     hits = glob.glob(str(target / "**" / "bin" / exe), recursive=True)

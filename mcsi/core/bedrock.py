@@ -18,7 +18,6 @@ import os
 import platform
 import re
 import shutil
-import tarfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +25,7 @@ from typing import Optional
 
 from ..i18n import _
 from .java import APP_DIR, WINDOWS
+from .archive import merge_into
 from .net import NetError, get_json
 from .versions import version_key
 
@@ -240,19 +240,8 @@ def extract(archive: Path, dest: Path, keep: tuple = ()) -> None:
         n = name.replace("\\", "/").lstrip("/")
         return not (n.lower() in keep_set and (dest / n).exists())
 
-    name = archive.name.lower()
-    if name.endswith(".zip"):
-        with zipfile.ZipFile(archive) as z:
-            for m in z.infolist():
-                if wanted(m.filename) and ".." not in Path(m.filename).parts:
-                    z.extract(m, dest)
-    else:
-        with tarfile.open(archive) as t:
-            members = [m for m in t.getmembers() if wanted(m.name) and ".." not in Path(m.name).parts]
-            if hasattr(tarfile, "data_filter"):
-                t.extractall(dest, members=members, filter="data")
-            else:
-                t.extractall(dest, members=members)
+    from . import archive as A
+    A.extract(archive, dest, wanted)      # safe on every Python: no "..", absolute paths or links leading out
 
 
 def _exe(path: Path) -> None:
@@ -407,20 +396,6 @@ def ensure_node(ctx) -> Path:
     return base
 
 
-def merge_into(src: Path, dest: Path) -> None:
-    """Move everything in src into dest (folders are merged, files replaced), then remove src."""
-    dest.mkdir(parents=True, exist_ok=True)
-    for p in list(src.iterdir()):
-        target = dest / p.name
-        if p.is_dir() and target.is_dir():
-            merge_into(p, target)
-        else:
-            if target.is_dir():
-                shutil.rmtree(target)
-            elif target.exists():
-                target.unlink()
-            shutil.move(str(p), str(target))
-    shutil.rmtree(src, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- the server types

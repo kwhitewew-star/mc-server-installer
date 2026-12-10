@@ -371,35 +371,65 @@ def prune_backups(server: Server, keep: int) -> int:
 
 
 def restore_backup(server: Server, backup: Backup) -> Path:
-    """Replace the world with a backup. The current world is zipped first (a 'before-restore' backup)."""
+    """Replace the world with a backup.
+
+    The backup is unpacked into a temporary folder first; only when that worked is the current world moved
+    aside (after a "before-restore" backup of it) and the restored one put in its place. A damaged backup
+    therefore leaves the current world where it was, and a failure while swapping puts the old world back."""
+    from .archive import UnsafeArchive, extract, merge_into
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    tmp = server.folder / f".restore-{stamp}"
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        extract(backup.path, tmp)
+        if not any(tmp.iterdir()):
+            raise ValueError(_("The backup is empty: {0}").format(backup.path.name))
+    except (UnsafeArchive, zipfile.BadZipFile, OSError, EOFError, ValueError) as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if isinstance(e, UnsafeArchive):
+            raise ValueError(str(e)) from None
+        raise ValueError(_("The backup could not be read, so nothing was changed: {0}").format(e)) from None
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
     keep_dir = None
-    if world_dirs(server):
-        create_backup(server, tag="before-restore")
-        keep_dir = backup_dir(server)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        trash = server.folder / f".old-world-{stamp}"
-        trash.mkdir()
-        for d in world_dirs(server):
-            shutil.move(str(d), str(trash / d.name))
+    trash = None
+    moved: list[tuple[Path, Path]] = []
+    try:
+        if world_dirs(server):
+            create_backup(server, tag="before-restore")
+            keep_dir = backup_dir(server)
+            trash = server.folder / f".old-world-{stamp}"
+            trash.mkdir()
+            for d in world_dirs(server):
+                rel = d.relative_to(server.folder)
+                dst = trash / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(d), str(dst))
+                moved.append((d, dst))
+        merge_into(tmp, server.folder)
+    except BaseException:
+        for d, dst in reversed(moved):          # put the old world back
+            try:
+                if d.exists():
+                    shutil.rmtree(d, ignore_errors=True)
+                shutil.move(str(dst), str(d))
+            except OSError:
+                pass
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    if trash is not None:
         shutil.rmtree(trash, ignore_errors=True)
-    if backup.path.name.endswith(".tar.gz"):
-        import tarfile
-        with tarfile.open(backup.path) as t:
-            for m in t.getmembers():
-                _check_member(server.folder, m.name)
-            t.extractall(server.folder)
-    else:
-        with zipfile.ZipFile(backup.path) as z:
-            for n in z.namelist():
-                _check_member(server.folder, n)
-            z.extractall(server.folder)
     return keep_dir or server.folder
 
 
 def _check_member(root: Path, name: str) -> None:
-    target = (root / name).resolve()
-    if not str(target).startswith(str(root.resolve())):
-        raise ValueError(_("Unsafe path in backup: {0}").format(name))
+    """Raise when an archive member would land outside root (checked by path components, not text)."""
+    from .archive import UnsafeArchive, target_for
+    try:
+        target_for(root, name)
+    except UnsafeArchive:
+        raise ValueError(_("Unsafe path in backup: {0}").format(name)) from None
 
 
 # ------------------------------------------------------------------ mods / plugins
@@ -492,10 +522,12 @@ def add_addon_file(server: Server, src: Path) -> Path:
         raise ValueError(_("This server type has no mods or plugins."))
     if is_bedrock(server) and server.kind == "levilamina" and Path(src).suffix.lower() == ".zip":
         d = dirs[0][1] / Path(src).stem        # a LeviLamina mod is a folder: unpack the zip into its own one
-        with zipfile.ZipFile(src) as z:
-            for n in z.namelist():
-                _check_member(d, n)
-            z.extractall(d)
+        from .archive import UnsafeArchive, check, extract
+        try:
+            check(Path(src), d)
+            extract(Path(src), d)
+        except UnsafeArchive as e:
+            raise ValueError(str(e)) from None
         return d
     if not dirs:
         kind = "plugin" if server.kind in ("paper", "purpur", "folia", "spigot", "bukkit", "leaf", "pufferfish",

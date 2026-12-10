@@ -1490,5 +1490,9 @@
  "Project logos": "Logotipos de los proyectos",
  "Shows each server type's own logo (its GitHub organisation picture, or its Modrinth icon), loaded from there; the logos belong to their projects. When off, cards show a letter.": "Muestra el logotipo de cada tipo de servidor (la imagen de su organización en GitHub o su icono de Modrinth), cargado desde allí; los logotipos pertenecen a sus proyectos. Desactivado, las tarjetas muestran una letra.",
  "Use the developer's GitHub picture": "Usar la foto de GitHub del desarrollador",
- "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "En los tipos de servidor hechos por una persona (Kindling, Tessera, EtheriumMC, Arclight), muestra su foto de perfil de GitHub en lugar de una letra. Es una foto personal: se carga de GitHub cada vez y nunca se guarda."
+ "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "En los tipos de servidor hechos por una persona (Kindling, Tessera, EtheriumMC, Arclight), muestra su foto de perfil de GitHub en lugar de una letra. Es una foto personal: se carga de GitHub cada vez y nunca se guarda.",
+ "The backup could not be read, so nothing was changed: {0}": "No se pudo leer la copia de seguridad, así que no se cambió nada: {0}",
+ "The backup is empty: {0}": "La copia de seguridad está vacía: {0}",
+ "Unsafe link in the archive: {0} → {1}": "Enlace no seguro en el archivo: {0} → {1}",
+ "Unsafe path in the archive: {0}": "Ruta no segura en el archivo: {0}"
 }

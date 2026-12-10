@@ -45,6 +45,13 @@ LEGACY_SERVERS = frozenset({
     "bds", "levilamina", "endstone", "pocketmine", "powernukkitx", "nukkitmot", "dragonfly"})
 
 
+def _same_type(v, default) -> bool:
+    """A saved value can replace a default only when it has the default's type (True is not an int here)."""
+    if isinstance(default, bool) or isinstance(v, bool):
+        return isinstance(v, bool) and isinstance(default, bool)
+    return isinstance(v, type(default))
+
+
 def bedrock(server: str):
     """The Bedrock provider for a server key, or None for Java Edition servers."""
     from ..core.providers import PROVIDERS
@@ -91,11 +98,21 @@ class State:
             d["server"], d["mc"], d["build"] = ("bds" if self.edition == "bedrock" else "paper"), "", ""
         if not self.app.get("remember", True):
             d = {"app": self.app, "fx": self.fx, "mode": self.mode}
+        # written to a temporary file and then swapped in, so a crash or a full disk mid-write never leaves a
+        # half-written config.json (which would reset every setting on the next start)
+        tmp = CONFIG.with_name(CONFIG.name + ".tmp")
         try:
             APP_DIR.mkdir(parents=True, exist_ok=True)
-            CONFIG.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps(d, ensure_ascii=False, indent=2))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, CONFIG)
         except OSError:
-            pass
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @classmethod
     def load(cls) -> "State":
@@ -104,8 +121,13 @@ class State:
             d = json.loads(CONFIG.read_text(encoding="utf-8"))
         except Exception:
             return s
+        if not isinstance(d, dict):          # valid JSON of the wrong shape (a list, a string …): defaults
+            return s
         s.app = dict(d.get("app", {})) if isinstance(d.get("app"), dict) else {}
-        if "fx" in d:
+        from .app_settings import APP_DEFAULTS
+        s.app = {k: v for k, v in s.app.items()                       # unknown keys are kept for other versions
+                 if k not in APP_DEFAULTS or _same_type(v, APP_DEFAULTS[k])}
+        if d.get("fx") in ("high", "normal", "low", "off"):
             s.fx = d["fx"]
         if not s.app.get("remember", True):  # remember off: keep only app settings and effects
             s.mode = d.get("mode", s.mode)
@@ -113,15 +135,18 @@ class State:
             return s
         for k in ("mode", "edition", "server", "mc", "build", "snapshots", "folder", "folder_custom", "ram", "java",
                   "addons", "addons_ctx"):
-            if k in d:
+            if k in d and _same_type(d[k], getattr(s, k)):           # a value of the wrong type keeps the default
                 setattr(s, k, d[k])
+        s.ram = max(1, min(1024, s.ram))
+        s.addons = [a for a in s.addons if isinstance(a, dict)]
         from ..core.providers import PROVIDERS
         cur = d.get("current")
         if isinstance(cur, dict) and cur.get("server") in PROVIDERS:           # written by 2.1.3 or newer
             s.server, s.mc, s.build = cur["server"], str(cur.get("mc", "")), str(cur.get("build", ""))
         if s.server not in PROVIDERS:          # a type from a newer version of the app: start from the default
             s.server, s.mc, s.build = ("bds" if s.edition == "bedrock" else "paper"), "", ""
-        for k, v in d.get("values", {}).items():
+        vals = d.get("values")
+        for k, v in (vals.items() if isinstance(vals, dict) else ()):
             spec = schema.BY_KEY.get(k)
             if spec and isinstance(v, type(spec.default)):
                 if spec.type == "int" and not isinstance(v, bool):

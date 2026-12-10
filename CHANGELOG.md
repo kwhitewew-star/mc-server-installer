@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.2.0
+
+**Safety and reliability fixes from a code review.**
+
+- **Archives can no longer write outside their folder, on any Python version.** All unpacking (Bedrock
+  servers and runtimes, Java runtimes, backups, LeviLamina mod zips) now goes through one checked extractor
+  (`mcsi/core/archive.py`). It refuses absolute paths, `..` and drive letters; compares paths by folder, not by
+  text (so `server-evil` is not "inside" `server`); never writes through a link, including one already on
+  disk; keeps tar links only when they point inside (PHP's library links still work) and makes them last; skips
+  devices and FIFOs; refuses zip entries marked as links; and checks every entry before writing anything.
+  Before, Pythons without the tar "data" filter only rejected `..`, so a link pointing outside followed by a
+  file under it could land outside the server folder.
+- **Restoring a damaged backup no longer removes the world.** The backup is now unpacked and checked in a
+  temporary folder first. Only then is the current world saved ("before-restore" backup) and swapped out; a
+  failure while swapping puts the old world back. Before, the world was moved away first, so a damaged backup
+  left the server without a world.
+- **config.json of the wrong shape no longer stops the app.** Valid JSON with wrong types (`"values": "broken"`,
+  a list, `"ram": "lots"`, a text setting where a switch is expected …) falls back to the defaults for those
+  entries instead of raising at start-up.
+- **config.json is written safely**: to a temporary file first, flushed to disk, then swapped in, so a crash or
+  a full disk mid-save cannot leave a half-written file that resets every setting.
+- 23 new tests with hostile and broken inputs: links and paths leading out, hard links, FIFOs, links planted in
+  the destination, a damaged and an unsafe backup, wrongly shaped config files and a failing save.
+
 ## 2.1.3.1
 
 - **No leftover picture when switching fast.** Clicking again while a slide was still playing (My servers ↔

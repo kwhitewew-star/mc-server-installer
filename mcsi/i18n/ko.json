@@ -1490,5 +1490,9 @@
  "Project logos": "프로젝트 로고",
  "Shows each server type's own logo (its GitHub organisation picture, or its Modrinth icon), loaded from there; the logos belong to their projects. When off, cards show a letter.": "서버 종류마다 그 프로젝트의 로고(GitHub 조직 사진 또는 Modrinth 아이콘)를 그곳에서 불러와 보여줍니다. 로고는 각 프로젝트의 것입니다. 끄면 글자로 표시합니다.",
  "Use the developer's GitHub picture": "개발자 GitHub 사진 사용",
- "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "한 사람이 만든 서버 종류(Kindling, Tessera, EtheriumMC, Arclight)에 글자 대신 그 사람의 GitHub 프로필 사진을 보여줍니다. 개인 사진이라 매번 GitHub에서 불러오고 저장하지 않습니다."
+ "For server types made by one person (Kindling, Tessera, EtheriumMC, Arclight): show that person's GitHub profile picture instead of a letter. It is a personal picture, so it is loaded from GitHub each time and never saved.": "한 사람이 만든 서버 종류(Kindling, Tessera, EtheriumMC, Arclight)에 글자 대신 그 사람의 GitHub 프로필 사진을 보여줍니다. 개인 사진이라 매번 GitHub에서 불러오고 저장하지 않습니다.",
+ "The backup could not be read, so nothing was changed: {0}": "백업을 읽을 수 없어서 아무것도 바꾸지 않았어요: {0}",
+ "The backup is empty: {0}": "백업이 비어 있어요: {0}",
+ "Unsafe link in the archive: {0} → {1}": "압축 파일에 안전하지 않은 링크가 있어요: {0} → {1}",
+ "Unsafe path in the archive: {0}": "압축 파일에 안전하지 않은 경로가 있어요: {0}"
 }
