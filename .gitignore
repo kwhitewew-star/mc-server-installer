@@ -15,3 +15,10 @@ mcsi/core/_cf_embedded.py
 # update zips and folders unpacked by hand
 update-*/
 update-*.zip
+# private config parts - kept out of the public repo (official build supplies them)
+mcsi/core/resources_secure.py
+mcsi/assets/logo.png
+scripts/build_logo_art.py
+scripts/build_logo_data.py
+tests/test_resources_secure.py
+build/endpoints.json.bak

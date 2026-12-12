@@ -1500,5 +1500,6 @@
  "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0} ocuparía {1:.1f} GB al descomprimirse, más de lo permitido ({2:.1f} GB).",
  "The backup has no world for this server (looked for: {0}).": "La copia no contiene un mundo de este servidor (se buscó: {0}).",
  "{0} holds too many files ({1}).": "{0} contiene demasiados archivos ({1}).",
- "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "Esta copia contiene un mundo guardado con Minecraft {0} o posterior (todas las dimensiones en world/dimensions/). Este servidor usa {1}, que no puede cargarlo, así que no se cambió nada."
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "Esta copia contiene un mundo guardado con Minecraft {0} o posterior (todas las dimensiones en world/dimensions/). Este servidor usa {1}, que no puede cargarlo, así que no se cambió nada.",
+ "Could not load the launch settings. Reinstall the app to restore the files it needs.": "No se pudo cargar la configuración de inicio. Reinstala la aplicación para restaurar los archivos necesarios."
 }

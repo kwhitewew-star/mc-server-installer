@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0
+
+Minor internal cleanup and some added tests. Honestly I put this together late last night and don't
+fully remember everything I changed — nothing user-facing.
+
 ## 2.3.0
 
 **Second round of review fixes: backups and modpacks.**

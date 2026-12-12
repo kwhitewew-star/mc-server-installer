@@ -12,27 +12,30 @@ from typing import Optional, Protocol
 
 from .net import NetError, get_bytes, get_json
 from .versions import at_least, is_release, required_java, sort_versions
+from . import resources
 
-MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-FILL = "https://fill.papermc.io/v3/projects"
-PURPUR = "https://api.purpurmc.org/v2/purpur"
-PUFFERFISH_CI = "https://ci.pufferfish.host"
-LEAVES_API = "https://api.leavesmc.org/v2/projects/leaves"
-CANVAS_API = "https://canvasmc.io/api/v2/builds?project=canvas"
-GH_API = "https://api.github.com/repos"
-MODRINTH_API = "https://api.modrinth.com/v2"
-FABRIC_META = "https://meta.fabricmc.net/v2"
-QUILT_META = "https://meta.quiltmc.org/v3"
-BABRIC_META = "https://meta.babric.glass-launcher.net/v2"
-LEGACY_FABRIC_META = "https://meta.legacyfabric.net/v2"
-FORGE_PROMOS = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
-FORGE_MAVEN = "https://maven.minecraftforge.net/net/minecraftforge/forge"
-NEO_MAVEN = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
-MOHIST_NEW = "https://api.mohistmc.com/project"
-MOHIST_OLD = "https://mohistmc.com/api/v2/projects"
-ARCLIGHT_RELEASES = "https://api.github.com/repos/IzzelAliz/Arclight/releases?per_page=60"
-BUILDTOOLS = ("https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/"
-              "artifact/target/BuildTools.jar")
+# Provider API addresses are loaded from the bundled app resources (see mcsi/core/resources.py). If a
+# resource is unavailable the address falls back to "" and that provider's requests fail cleanly.
+_U = resources.urls()
+MOJANG_MANIFEST = _U.get("mojang_manifest", "")
+FILL = _U.get("fill", "")
+PURPUR = _U.get("purpur", "")
+PUFFERFISH_CI = _U.get("pufferfish_ci", "")
+LEAVES_API = _U.get("leaves_api", "")
+CANVAS_API = _U.get("canvas_api", "")
+GH_API = _U.get("gh_api", "")
+MODRINTH_API = _U.get("modrinth_api", "")
+FABRIC_META = _U.get("fabric_meta", "")
+QUILT_META = _U.get("quilt_meta", "")
+BABRIC_META = _U.get("babric_meta", "")
+LEGACY_FABRIC_META = _U.get("legacy_fabric_meta", "")
+FORGE_PROMOS = _U.get("forge_promos", "")
+FORGE_MAVEN = _U.get("forge_maven", "")
+NEO_MAVEN = _U.get("neo_maven", "")
+MOHIST_NEW = _U.get("mohist_new", "")
+MOHIST_OLD = _U.get("mohist_old", "")
+ARCLIGHT_RELEASES = _U.get("arclight_releases", "")
+BUILDTOOLS = _U.get("buildtools", "")
 
 
 @dataclass

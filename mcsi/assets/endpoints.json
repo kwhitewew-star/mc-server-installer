@@ -1,0 +1,35 @@
+{
+ "urls": {
+  "mojang_manifest": "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
+  "fill": "https://fill.papermc.io/v3/projects",
+  "purpur": "https://api.purpurmc.org/v2/purpur",
+  "pufferfish_ci": "https://ci.pufferfish.host",
+  "leaves_api": "https://api.leavesmc.org/v2/projects/leaves",
+  "canvas_api": "https://canvasmc.io/api/v2/builds?project=canvas",
+  "gh_api": "https://api.github.com/repos",
+  "modrinth_api": "https://api.modrinth.com/v2",
+  "fabric_meta": "https://meta.fabricmc.net/v2",
+  "quilt_meta": "https://meta.quiltmc.org/v3",
+  "babric_meta": "https://meta.babric.glass-launcher.net/v2",
+  "legacy_fabric_meta": "https://meta.legacyfabric.net/v2",
+  "forge_promos": "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json",
+  "forge_maven": "https://maven.minecraftforge.net/net/minecraftforge/forge",
+  "neo_maven": "https://maven.neoforged.net/releases/net/neoforged/neoforge",
+  "mohist_new": "https://api.mohistmc.com/project",
+  "mohist_old": "https://mohistmc.com/api/v2/projects",
+  "arclight_releases": "https://api.github.com/repos/IzzelAliz/Arclight/releases?per_page=60",
+  "buildtools": "https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar",
+  "bedrock_github": "https://api.github.com/repos",
+  "bds_data": "https://raw.githubusercontent.com/EndstoneMC/bedrock-server-data/v2",
+  "bds_api": "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links",
+  "pypi_endstone": "https://pypi.org/pypi/endstone/json",
+  "mot_jenkins": "https://motci.cn/job/Nukkit-MOT/job/master",
+  "go_proxy": "https://proxy.golang.org/golang.org/toolchain/@v",
+  "dragonfly_list": "https://proxy.golang.org/github.com/df-mc/dragonfly/@v/list",
+  "node_dist": "https://nodejs.org/dist",
+  "bds_old": "https://www.minecraft.net/bedrockdedicatedserver/bin-win"
+ },
+ "launch_env": {
+  "JAVA_TOOL_OPTIONS": "-Dlog4j2.formatMsgNoLookups=true"
+ }
+}

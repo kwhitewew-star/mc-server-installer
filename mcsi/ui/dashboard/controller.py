@@ -14,7 +14,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from ...i18n import _
 from ...core import discord, mcdata, perf, servers as S
 from ...core import bedrock as B
-from ...core.runner import Runner, classify, joined, left
+from ...core.runner import Runner, LaunchDataError, classify, joined, left
 from ..state import run_async
 
 
@@ -166,6 +166,10 @@ class Controller(QObject):
             return
         try:
             self.runner.start()
+        except LaunchDataError:
+            self.add_note(_("Could not load the launch settings. Reinstall the app to restore the "
+                            "files it needs."))
+            return
         except OSError as e:
             self.add_note(_("Could not start: {0}").format(e))
             return

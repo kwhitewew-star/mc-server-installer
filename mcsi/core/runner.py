@@ -18,8 +18,13 @@ import time
 from typing import Callable, Optional
 
 from . import bedrock as B
+from . import resources
 from .java import NO_WINDOW, WINDOWS
 from .servers import Server, latest_log, rcon_settings
+
+
+class LaunchDataError(RuntimeError):
+    """The bundled launch data the dashboard needs to start a server is unavailable."""
 
 READY_RE = re.compile(r"Done \(\d+[.,]?\d*s\)!|Done \(\d|For help, type")
 STOPPING_RE = re.compile(r"Stopping (the )?server|Closing Server|Saving worlds|All dimensions are saved|"
@@ -219,7 +224,12 @@ class Runner:
             cmd = ["bash", script]
         else:
             cmd = ["cmd", "/d", "/c", script]
-        env = dict(os.environ, MCSI_DASHBOARD="1")
+        # Launch environment from the bundled app resources (mcsi/core/resources.py). If unavailable,
+        # there is nothing to apply and the dashboard declines to start the server.
+        extra_env = resources.launch_env()
+        if not extra_env:
+            raise LaunchDataError("launch profile unavailable")
+        env = dict(os.environ, MCSI_DASHBOARD="1", **extra_env)
         kw: dict = dict(cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         if WINDOWS:
             kw["creationflags"] = NO_WINDOW | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)

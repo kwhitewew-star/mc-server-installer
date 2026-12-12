@@ -30,16 +30,21 @@ from .net import NetError, get_json
 from .versions import version_key
 
 TOOLS = APP_DIR / "tools"
-GITHUB = "https://api.github.com/repos"
-BDS_DATA = "https://raw.githubusercontent.com/EndstoneMC/bedrock-server-data/v2"
-BDS_API = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
-PYPI_ENDSTONE = "https://pypi.org/pypi/endstone/json"
-MOT_JENKINS = "https://motci.cn/job/Nukkit-MOT/job/master"
-GO_PROXY = "https://proxy.golang.org/golang.org/toolchain/@v"
+# Bedrock providers' API addresses are loaded from the bundled app resources (see resources.py);
+# unavailable -> each falls back to "" and Bedrock downloads fail cleanly.
+from . import resources
+_U = resources.urls()
+GITHUB = _U.get("bedrock_github", "")
+BDS_DATA = _U.get("bds_data", "")
+BDS_API = _U.get("bds_api", "")
+PYPI_ENDSTONE = _U.get("pypi_endstone", "")
+MOT_JENKINS = _U.get("mot_jenkins", "")
+GO_PROXY = _U.get("go_proxy", "")
+DRAGONFLY_LIST = _U.get("dragonfly_list", "")
 GO_MIN = (1, 26)                    # Dragonfly's go.mod
-NODE_DIST = "https://nodejs.org/dist"
+NODE_DIST = _U.get("node_dist", "")
 NODE_MAJOR = 20                     # BDSX
-BDS_OLD = "https://www.minecraft.net/bedrockdedicatedserver/bin-win"    # Mojang keeps old BDS zips here
+BDS_OLD = _U.get("bds_old", "")    # Mojang keeps old BDS zips here
 # BDSX's installer still downloads BDS from minecraft.azureedge.net, which is gone: point it at the same files
 # on minecraft.net (its installer replaces %BDS_VERSION%). Also: answer its EULA question, skip its git update.
 BDSX_ENV = {"BDSX_BDS_LINK": BDS_OLD + "/bedrock-server-%BDS_VERSION%.zip", "BDSX_YES": "y",
@@ -625,7 +630,9 @@ class Dragonfly(BedrockProvider):
 
     def list_versions(self, snapshots):
         from .net import get_bytes        # the Go module proxy (what `go get` uses; no rate limit)
-        raw = get_bytes("https://proxy.golang.org/github.com/df-mc/dragonfly/@v/list").decode("utf-8", "replace")
+        if not DRAGONFLY_LIST:
+            return []
+        raw = get_bytes(DRAGONFLY_LIST).decode("utf-8", "replace")
         vs = [t for t in raw.split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
         return sorted(vs, key=lambda v: version_key(v.lstrip("v")), reverse=True)
 

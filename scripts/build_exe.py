@@ -70,6 +70,9 @@ def pyinstaller(onefile: bool) -> None:
     ]
     if EMBED.exists():
         args += ["--hidden-import", "mcsi.core._cf_embedded"]
+    if SECURE.exists():
+        # the private config reader is imported only through a try/except, so name it explicitly
+        args += ["--hidden-import", "mcsi.core.resources_secure"]
     if sys.platform == "win32":
         args += ["--icon", str(ROOT / "mcsi" / "assets" / "icon.ico"), "--version-file", str(version_file())]
     PyInstaller.__main__.run(args)
@@ -83,6 +86,12 @@ def zip_dir(src: Path, dest: Path, prefix: str) -> None:
 
 
 EMBED = ROOT / "mcsi" / "core" / "_cf_embedded.py"
+# The private config reader and the plain-config fallback. An official build has resources_secure.py
+# (reads the config packed into logo.png); in that build we drop endpoints.json so there is no
+# plain-text fallback - deleting or altering logo.png then leaves the app with no config at all.
+SECURE = ROOT / "mcsi" / "core" / "resources_secure.py"
+ENDPOINTS = ROOT / "mcsi" / "assets" / "endpoints.json"
+ENDPOINTS_BAK = ROOT / "build" / "endpoints.json.bak"
 
 
 def embed_cf_key() -> bool:
@@ -101,11 +110,17 @@ def embed_cf_key() -> bool:
 
 
 def main() -> None:
+    drop_endpoints = SECURE.exists() and ENDPOINTS.exists()
     try:
         embed_cf_key()
+        if drop_endpoints:
+            ENDPOINTS_BAK.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(ENDPOINTS), str(ENDPOINTS_BAK))     # official build: image config only
         build()
     finally:
         EMBED.unlink(missing_ok=True)
+        if drop_endpoints and ENDPOINTS_BAK.exists():
+            shutil.move(str(ENDPOINTS_BAK), str(ENDPOINTS))
 
 
 def build() -> None:

@@ -1500,5 +1500,6 @@
  "{0} would unpack to {1:.1f} GB, more than allowed ({2:.1f} GB).": "{0} 解压后为 {1:.1f} GB，超过上限（{2:.1f} GB）。",
  "The backup has no world for this server (looked for: {0}).": "此备份中没有此服务器的世界（查找位置：{0}）。",
  "{0} holds too many files ({1}).": "{0} 中的文件太多（{1} 个）。",
- "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "此备份中的世界是 Minecraft {0} 或更新版本保存的新格式（所有维度都在 world/dimensions/ 中）。此服务器运行 {1}，无法加载，因此没有做任何更改。"
+ "This backup holds a world saved by Minecraft {0} or newer (all dimensions in world/dimensions/). This server runs {1}, which cannot load it, so nothing was changed.": "此备份中的世界是 Minecraft {0} 或更新版本保存的新格式（所有维度都在 world/dimensions/ 中）。此服务器运行 {1}，无法加载，因此没有做任何更改。",
+ "Could not load the launch settings. Reinstall the app to restore the files it needs.": "无法加载启动设置。重新安装应用即可恢复所需文件。"
 }

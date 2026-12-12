@@ -482,8 +482,14 @@ class Dashboard(QWidget):
     def _run_outside(self, c: Controller):
         import os
         import subprocess
+        from ...core import resources
         if c.runner.alive:
             QMessageBox.information(self, _("Start"), _("The server is already running."))
+            return
+        if not resources.launch_env():
+            QMessageBox.warning(self, _("Start"),
+                                _("Could not load the launch settings. Reinstall the app to restore the "
+                                  "files it needs."))
             return
         if os.name == "nt":
             subprocess.Popen(["cmd", "/c", "start", "", c.server.script], cwd=str(c.server.folder))
